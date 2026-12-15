@@ -1,0 +1,41 @@
+#tabs{gap:0;flex-shrink:0;border:1px solid var(--ink)}
+#tabs a{padding:8px 15px;font-weight:bold;font-size:14px}
+#tabs a[aria-current],#tabs a:hover{background:var(--ink);color:#fff6de}
+.gallery-heading{display:flex;align-items:baseline;gap:16px;margin:32px 0 8px;border-bottom:3px double var(--ink);padding-bottom:16px}
+.gallery-heading h2{margin:0;width:auto;font-size:clamp(42px,5vw,64px)}
+#count{color:#645943;font:13px var(--type);white-space:nowrap}
+#photos{margin-top:20px;padding-bottom:64px}
+.strip{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;--height:clamp(170px,19vw,230px);--limit:410px}
+.print{position:relative;flex:var(--ratio) 1 calc(var(--height) * var(--ratio));min-width:0;max-width:min(100%,calc(var(--limit) * var(--ratio)));aspect-ratio:var(--ratio);background:#dfd5be}
+.print>:first-child{display:block;position:absolute;inset:0;width:100%;height:100%;padding:0;border:0}
+.print img{display:block;width:100%;height:100%;object-fit:contain}
+.print a+button{position:absolute;bottom:0;right:0;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:linear-gradient(135deg,transparent,#10130ebd);color:white}
+.print button svg{filter:drop-shadow(0 1px 2px #000)}
+.print a+button:hover{background:var(--orange)}
+.print :focus-visible{outline:3px solid var(--highlight);outline-offset:-3px}
+@media(hover:hover) and (pointer:fine){
+ .print a+button{opacity:0}
+ .print:hover button,.print:focus-within button{opacity:1}
+ .print a:hover::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 3px var(--ink)}
+}
+#photo-stories a{display:block;color:var(--orange);text-decoration:underline;margin-bottom:12px}
+#gallery dialog nav{margin-top:12px}
+
+#gallery dialog{width:min(1040px,96vw);background:#f4ecd8;color:var(--ink);border:0;overscroll-behavior:contain}
+#gallery dialog::backdrop{background:#12140fdf}
+#gallery dialog img{display:block;width:100%;height:61dvh;object-fit:contain;background:#20241e}
+#gallery dialog p{font:18px/1.35 Georgia}
+#gallery dialog nav{justify-content:space-between}
+#gallery dialog button{font-size:14px;padding:9px}
+#gallery dialog form button{margin:0 0 10px auto}
+body:has(dialog[open]){overflow:hidden}
+@media(max-width:740px){
+ #gallery{width:94%}
+ .gallery-heading{flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px;padding-bottom:12px}
+ #count{margin-left:auto}
+ .strip{gap:4px;--height:32vw;--limit:71vw}
+ .strip .print:only-child{--limit:90vw}
+ .print{min-width:25%}
+ #gallery dialog nav{font-size:12px;gap:4px}
+ #gallery dialog button{font-size:12px;padding:8px 4px}
+}

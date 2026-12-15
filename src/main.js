@@ -1,0 +1,376 @@
+import {catalogURL,setupNavigation,currentEvent,eventLink,updateNavigation} from './ui/navigation.js'
+import {markerColors} from './ui/colors.js'
+import {period,momentDate,reader,scrollToPassage} from './ui/events.js'
+import {timeline} from './ui/timeline.js'
+import {loadCatalog,read,resolveHref} from './stac.js'
+import {filterCatalog} from './ui/filters.js'
+import {icon} from './ui/icons.js'
+import './styles/site.css'
+import {marked} from 'marked'
+import purify from 'dompurify'
+import {gpx} from '@tmcw/togeojson'
+import timelineSorts from './viewer.json'
+import {setupGallery} from './ui/gallery.js'
+import {readerItems} from './ui/reader-items.js'
+
+let reading, dial
+const $=s=>document.querySelector(s)
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const panel=$('#panel'),results=$('#results')
+let items=[],selected,observer,map,version=0,problem=''
+const timelineRows=()=>$('#timeline .bands:not(.moment-pins)')
+let archiveScroll=0
+// Keep page scrolling over the pinned map. Trackpad pinches arrive as Ctrl+wheel.
+$('#map').addEventListener('wheel',event=>{
+ if(selected && !event.ctrlKey)event.stopPropagation()
+},{capture:true,passive:true})
+
+let visit
+function showCollection(collection){
+ const title=collection.title?.trim()||collection.id||'STAC viewer'
+ const description=collection.description||''
+ document.title=title
+ $('#collection-title').textContent=title
+ $('meta[name="description"]').content=description
+}
+
+let gallery,data,filterKey
+async function load(){
+ $('#collection-title').textContent='STAC viewer'
+ $('#results').textContent='Loading catalog…'
+ data=await loadCatalog(catalogURL())
+ showCollection(data.root)
+ $('#collection-title').title=data.root.description||''
+ if(data.warnings.length){
+   $('#warnings').textContent=data.warnings.length+' linked resources unavailable'
+   console.warn('Unavailable resources',data.warnings)
+ }
+}
+function applyFilters(){
+ if(!data)return
+ const params=new URLSearchParams(location.search)
+ const key=JSON.stringify([params.get('collections'),params.has('items')])
+ if(key===filterKey)return
+ filterKey=key
+ const selection=filterCatalog(data,visit)
+ items=readerItems(selection)
+ gallery=setupGallery(selection,items,render)
+ return true
+}
+const routes=d=>d.blocks.filter(b=>b.kind==='route')
+function locations(d){
+ const mapped=d.moments.filter(f=>f.geometry)
+ return mapped.length?mapped:d.geometry?[d]:[]
+}
+export {map}
+let pendingFit
+const empty={type:'FeatureCollection',features:[]}
+async function init(){
+ const {default:lib}=await import('maplibre-gl')
+ await import('maplibre-gl/dist/maplibre-gl.css')
+ map=new lib.Map({container:'map',attributionControl:{compact:false},center:[0,18],zoom:1,style:{version:8,sources:{
+ tiles:{
+   type:'raster',tileSize:256,maxzoom:19,
+   tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+   attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+ },
+ moments:{type:'geojson',data:empty},tracks:{type:'geojson',data:empty}},layers:[
+ {id:'paper',type:'background',paint:{'background-color':'#e6e4dc'}},
+ {id:'tiles',type:'raster',source:'tiles',paint:{'raster-saturation':-0.57,'raster-contrast':-0.06}},
+ {id:'line',type:'line',source:'tracks',filter:['==','$type','LineString'],paint:{'line-width':5,'line-color':'#dc542c'}},
+ {id:'moment-area',source:'moments',type:'fill',filter:['==','$type','Polygon'],paint:{'fill-color':'#b9441e','fill-opacity':0.2}},
+ {id:'moment-line',source:'moments',type:'line',filter:['!=','$type','Point'],paint:{'line-width':4,'line-color':'#a33b1d'}},
+ {id:'moment-point',source:'moments',type:'circle',filter:['==','$type','Point'],paint:{
+   'circle-color':['get','color'],
+   'circle-stroke-color':['get','outline'],'circle-stroke-width':3,
+   'circle-radius':9}},
+ {id:'points',type:'circle',source:'tracks',filter:['==','$type','Point'],paint:{'circle-radius':7,'circle-color':'#dc542c'}},
+ // The fill is the center dot. The stroke supplies the event color.
+ {id:'active-stop',source:'moments',type:'circle',filter:['==','moment',''],paint:{
+   'circle-radius':5,'circle-color':['get','outline'],
+   'circle-stroke-width':11,'circle-stroke-color':['get','color']}}
+ ]}})
+ map.addControl(new lib.NavigationControl({showCompass:false}))
+ map.on('idle',()=>{
+   $('#map').dataset.zoom=String(map.getZoom())
+   $('#map').dataset.visibleEvents=String(map.queryRenderedFeatures({layers:['moment-point','moment-line','moment-area']}).length)
+ })
+ map.on('movestart',()=>delete $('#map').dataset.visibleEvents)
+ map.on('click',e=>{
+   const hits=map.queryRenderedFeatures(e.point,{layers:['moment-point','moment-line','moment-area']})
+   const [hit]=hits
+   if(!hit)return
+   if(!selected){
+     const event=items.find(d=>d.id===hit.properties.event)
+     if(event)openEvent(event,hit.properties.moment)
+     return
+   }
+   const active=$('[data-moment][aria-current]')?.dataset.moment
+   const target=hits.find(f=>f.properties.moment!==active)||hit
+   reading?.jump(target.properties.moment)
+ })
+ map.on('movestart',e=>{if(e.originalEvent)$('#follow').checked=false})
+ await new Promise(resolve=>map.once('style.load',resolve))
+}
+let ready
+function draw(data,focus=true){
+ map.getSource('tracks').setData(data)
+ if(focus)fit(data)
+}
+function bounds(data){
+ let box=[Infinity,Infinity,-Infinity,-Infinity]
+ function visit(o){
+ if(Array.isArray(o)){
+ if(typeof o[0]==='number'){box=[Math.min(box[0],o[0]),Math.min(box[1],o[1]),Math.max(box[2],o[0]),Math.max(box[3],o[1])]}
+ else o.forEach(visit)
+ }else if(o)visit(o.geometry||o.coordinates||o.features||o.geometries)
+ }
+ visit(data)
+ return box
+}
+function mapFeatures(event){
+ return locations(event).map(location=>({
+   type:'Feature',geometry:location.geometry,
+   properties:{...markerColors(event),event:event.id,moment:location===event?undefined:location.id}
+ }))
+}
+function fit(data){
+ const maxZoom=['Polygon','MultiPolygon'].includes(data.type)?18:selected?5.5:13
+ if(data.type==='Point'){
+   map.jumpTo({center:data.coordinates,zoom:maxZoom})
+   return
+ }
+ const box=bounds(data)
+ const inset=Math.min(58,Math.floor($('#map').clientHeight*.34))
+ const padding=selected?{top:inset,bottom:32,left:32,right:32}:{top:20,bottom:38,left:24,right:24}
+ if(data.type==='MultiPoint'){
+   // Leave a clear area between the location controls and the zoom buttons.
+   const controls=$('#controls')
+   if(controls.clientWidth<$('#map').clientWidth/2){
+     padding.left=controls.offsetLeft+controls.offsetWidth+20
+     padding.right=60
+     padding.top=27
+     padding.bottom=30
+   }else padding.top=controls.offsetTop+controls.offsetHeight+30
+ }
+ if(box.every(Number.isFinite))map.fitBounds(box,{padding,maxZoom,duration:matchMedia('(prefers-reduced-motion: reduce)').matches?0:650})
+}
+function overview(){
+ if(!map?.getSource('tracks')||selected)return
+ map.setFilter('active-stop',['==','moment',''])
+ const features=items.filter(item=>!item.summary).flatMap(mapFeatures)
+ map.getSource('moments').setData({...empty,features})
+ draw(empty,false)
+ if(features.length)fit({...empty,features})
+ $('#status').textContent=features.length?'':'No mapped items'
+}
+function showMoment(feature,explicit){
+ dial?.selectMoment(feature)
+ if(!map?.getSource('moments'))return
+ const p=feature.properties
+ map.setFilter('active-stop',['==','moment',feature.id])
+ $('#status').textContent=feature.geometry?p.title:''
+ cancelAnimationFrame(pendingFit)
+ if(!feature.geometry || (!explicit && !$('#follow').checked))return
+ pendingFit=requestAnimationFrame(()=>fit(feature.geometry))
+}
+function validRoute(data){
+ const line=points=>Array.isArray(points)&&points.length>=2&&points.every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[1])<=90)
+ switch(data?.type){
+ case 'FeatureCollection':return Array.isArray(data.features)&&data.features.length&&data.features.every(validRoute)
+ case 'Feature':return validRoute(data.geometry)
+ case 'LineString':return line(data.coordinates)
+ case 'MultiLineString':return data.coordinates.length&&data.coordinates.every(line)
+ default:return false
+ }
+}
+function renderEvent(d,token){
+ const article=document.createElement('article')
+ let words=0
+ results.replaceChildren(article)
+ for(const {kind,asset,key,chunk} of d.blocks){
+ if(kind==='markdown'){
+ const part=document.createElement('div')
+ part.innerHTML=purify.sanitize(marked.parse(chunk),{USE_PROFILES:{html:true},FORBID_TAGS:['style','form','input','button'],FORBID_ATTR:['style','id','class','srcset']})
+ for(const img of part.querySelectorAll('img')){
+ try{img.src=resolveHref(img.getAttribute('src'),d.md);img.loading='lazy'}catch{img.replaceWith('Image unavailable')}
+ }
+ for(const a of part.querySelectorAll('a[href]')){
+ let url;try{url=new URL(a.getAttribute('href'),d.md||location.href)}catch{a.removeAttribute('href');continue}
+ if(/^https?:$/.test(url.protocol))a.href=url
+ else a.removeAttribute('href')
+ }
+ words+=part.textContent.match(/\S+/g)?.length||0
+ article.append(part)
+ continue
+ }
+ if(kind==='moment'){
+   const feature=d.moments?.find(f=>f.id===key)
+   if(feature){
+     const tag=document.createElement('div')
+     tag.dataset.moment=key
+     tag.textContent=momentDate(feature)+' · '+feature.properties.title
+     article.append(tag)
+   }
+   continue
+ }
+ const el=document.createElement('figure')
+ article.append(el)
+ try{
+ const url=resolveHref(asset.href,d.url)
+ if(kind==='photo'){
+ const img=new Image()
+ el.dataset.photo=asset.id
+ img.alt=asset.alt||asset.title||key;img.loading='lazy';img.src=url
+ el.append(img)
+ }else{
+ el.textContent=asset.title||'Show route'
+ const button=document.createElement('button')
+ button.textContent='↗ '+el.textContent
+ el.replaceChildren(button)
+ button.onclick=()=>focusRoute(button,true)
+ button.route={url,asset}
+ }
+ }catch{el.textContent='Asset unavailable'}
+ }
+ if(d.narrative){
+   const headings=[...article.querySelectorAll('h2')]
+   const lead=article.querySelector(':scope > div:first-child > p:first-child')
+   lead?.classList.add('lead')
+   const hasChapters=headings.length>=2
+   const index=document.createElement(hasChapters?'details':'div')
+   index.className='chapters'
+   const time=document.createElement('span')
+   time.className='read-time'
+   time.textContent=Math.max(1,Math.ceil(words/220))+' min read'
+   if(hasChapters){
+     const summary=document.createElement('summary')
+     summary.append(headings.length+' chapters · ',time)
+     index.append(summary)
+     const list=document.createElement('ol')
+     headings.forEach(h=>{
+       const entry=document.createElement('li'),button=document.createElement('button')
+       button.textContent=h.textContent
+       button.onclick=()=>{
+         index.open=false
+         h.tabIndex=-1
+         h.focus({preventScroll:true})
+         const marker=h.parentElement.previousElementSibling
+         if(!h.previousElementSibling && marker?.dataset.moment)reading.jump(marker.dataset.moment)
+         else scrollToPassage(h)
+       }
+       entry.append(button)
+       list.append(entry)
+     })
+     index.append(list)
+   }else index.append(time)
+   if(lead)lead.after(index)
+   else article.prepend(index)
+ }
+ reading=reader(article,d.moments,showMoment)
+ article.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.replaceWith('Image unavailable')},true)
+ let latest
+ async function focusRoute(btn,manual=false){
+ if(!manual&&!$('#follow').checked)return
+ latest=btn
+ const {url,asset}=btn.route
+ try{
+ await ready
+ const xml=asset.type?.includes('gpx')
+ const body=asset.data??await read(url,!xml)
+ const data=xml?gpx(new DOMParser().parseFromString(body,'application/xml')):body
+ if(!validRoute(data))throw Error()
+ if(token===version&&latest===btn&&(manual||$('#follow').checked)){
+ draw(data);$('#status').textContent=asset.title||'Route selected'
+ }
+ }catch(e){console.error(e);btn.textContent='Route unavailable'}
+ }
+ observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)focusRoute(e.target)}),{rootMargin:'-30% 0px -10%'})
+ article.querySelectorAll('figure button').forEach(b=>observer.observe(b))
+}
+let pendingMoment
+function openEvent(d,moment){
+ pendingMoment=moment
+ if(d===selected)window.scrollTo(0,0)
+ else visit(eventLink(d))
+}
+function showTimeline(){
+ dial?.disconnect?.()
+ dial=timeline($('#timeline'),selected?[selected]:items,selected,openEvent,id=>reading?.jump(id),timelineSorts)
+ if(!selected && timelineRows())timelineRows().scrollTop=archiveScroll
+}
+let lastScroll=0
+function updatePanel(){
+ if($('main').hidden)return
+ // Clamp Safari's rubber-band scrolling and ignore small direction changes.
+ const position=Math.max(0,Math.min(window.scrollY,document.documentElement.scrollHeight-innerHeight))
+ const pastTitle=selected && $('#detail').getBoundingClientRect().bottom<=$('#timeline').getBoundingClientRect().bottom
+ if(!pastTitle || position===0 || Math.abs(position-lastScroll)>=8){
+   panel.classList.toggle('reading',Boolean(pastTitle && position>lastScroll))
+   lastScroll=position
+ }
+ reading?.track()
+}
+window.addEventListener('scroll',updatePanel,{passive:true})
+async function render(jumpToStory=false){
+ const changed=applyFilters()
+ if(gallery?.sync(!changed && jumpToStory!==true && currentEvent(items)===selected && version>0))return
+ cancelAnimationFrame(pendingFit)
+ const token=++version
+ observer?.disconnect()
+ dial?.disconnect?.()
+ reading?.disconnect()
+ reading=dial=null
+ if(!selected)archiveScroll=timelineRows()?.scrollTop||0
+ const d=selected=currentEvent(items)
+ panel.classList.toggle('pinned',Boolean(d))
+ document.body.classList.toggle('archive',!d)
+ updateNavigation($('#event-nav'),$('#event-footer'),items,d)
+ $('#detail').innerHTML=d?`<h2>${esc(d.title)}</h2><span class="dates">${icon('date')}${esc(period(d))}</span>`:''
+ const stops=d?locations(d).map(f=>f.geometry):[]
+ $('#all-stops').hidden=!stops.length||!d?.moments.length
+ $('#all-stops').onclick=()=>{
+   if(!map)return
+   $('#follow').checked=false
+   fit(stops.length===1?stops[0]:{type:'GeometryCollection',geometries:stops})
+   $('#status').textContent='All locations'
+ }
+ $('#follow').parentElement.hidden=!d||(!routes(d).length&&!d.moments?.some(f=>f.geometry))
+ $('#follow').checked=true
+ $('#status').textContent=''
+ window.scrollTo(0,0)
+ updatePanel()
+ ready??=init()
+ showTimeline()
+ if(d){
+   renderEvent(d,token)
+   const params=new URLSearchParams(location.search)
+   const photo=params.get('photo')
+   const moment=pendingMoment||params.get('moment')
+   if(photo)reading.jumpPhoto(photo)
+   else if(moment)reading?.jump(moment)
+   pendingMoment=undefined
+ }else results.textContent=problem||(items.length?'':'No matching items.')
+ try{
+   await ready
+   if(token!==version)return
+   map.resize()
+   if(d){
+     const features=mapFeatures(d)
+     map.getSource('moments').setData({...empty,features})
+     draw(empty,false)
+     $('#status').textContent=d.geometry||features.length?'':'Location pending'
+     if(stops.length)fit(stops.length===1?stops[0]:{...empty,features})
+     reading?.track()
+     const current=d.moments?.find(f=>f.id===$('[data-moment][aria-current]')?.dataset.moment)
+     if(current)showMoment(current,false)
+   }else overview()
+ }catch(e){console.error(e);$('#status').textContent='Map unavailable'}
+}
+async function start(){
+ try{await load()}catch(e){console.error(e);problem='Catalog unavailable.'}
+
+ visit=setupNavigation(render)
+ render()
+}
+start()
