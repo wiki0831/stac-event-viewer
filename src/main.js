@@ -27,7 +27,7 @@ $('#map').addEventListener('wheel',event=>{
 
 let visit
 function showCollection(collection){
- const title=collection.title?.trim()||collection.id||'STAC viewer'
+ const title=collection.title?.trim()||collection.id||'STAC Event Viewer'
  const description=collection.description||''
  document.title=title
  $('#collection-title').textContent=title
@@ -36,7 +36,7 @@ function showCollection(collection){
 
 let gallery,data,filterKey
 async function load(){
- $('#collection-title').textContent='STAC viewer'
+ $('#collection-title').textContent='STAC Event Viewer'
  $('#results').textContent='Loading catalog…'
  data=await loadCatalog(catalogURL())
  showCollection(data.root)
