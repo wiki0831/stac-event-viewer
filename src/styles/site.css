@@ -3,7 +3,7 @@
 [hidden]{display:none!important}
 :root{--title:"Barlow Condensed","Arial Narrow",sans-serif;--ink:#292e26;--highlight:#ffcf35;--orange:#a33b1d;--line:#b4a88e;background:#f4ecd8;color:var(--ink);--type:"Courier New",monospace;font:16px var(--type)}
 body,h1,h2,h3,figure{margin:0}
-.wrap{width:min(1120px,88%);margin:auto}
+.wrap{width:min(1120px,88%);margin:0 auto}
 a{text-decoration:none;color:inherit}
 body{padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 header{padding-top:env(safe-area-inset-top);border-bottom:3px double var(--ink)}
@@ -53,8 +53,9 @@ header .wrap{padding:18px 0;justify-content:space-between;gap:24px}
 }
 .event-picker select:hover,.event-picker select:focus-visible{border-color:#ffb583}
 #event-nav :focus-visible{outline:2px solid #ffb583;outline-offset:1px}
-#detail h2{margin:0 0 8px}
+#detail h2{margin:0 0 8px;overflow-wrap:anywhere}
 article img{max-width:100%;display:block;border:9px solid #fffaf0;box-shadow:1px 2px 5px #443a2855;margin:auto;max-height:76svh}
+article img.radar-preview{box-sizing:content-box;width:min(100% - 18px,(76svh - 18px) * var(--radar-ratio));aspect-ratio:var(--radar-ratio)}
 #panel{position:relative;z-index:3;background:var(--ink);border-bottom:3px solid #171b16}
 .archive{display:flex;flex-direction:column;min-height:100dvh}
 .archive main,.archive #panel{display:flex;flex:1;flex-direction:column}
@@ -283,3 +284,10 @@ article h2{font:italic bold clamp(27px,3vw,36px)/1.1 Georgia;margin:1.6em 0 .6em
 #warnings{color:var(--orange)}
 #timeline:not(:has(.rail)){overflow:auto;max-height:32vh;flex-wrap:wrap}
 #timeline button:not(.event-bar):not(.moment-pins button):not(dialog button){color:inherit}
+
+#preview-controls,#preview-controls label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#preview-controls{max-width:100%;overflow-wrap:anywhere}
+#preview-controls label{cursor:pointer}
+#preview-controls select{max-width:100%;font:inherit}
+#controls #preview-controls input{accent-color:var(--orange)}
+#controls #preview-controls input[type=range]{width:88px;max-width:100%}

@@ -69,6 +69,7 @@ async function traverse(entry,warnings){
       if(doc.type==='Collection'){
         const colors=doc.summaries?.color
         node.collection={url,id:doc.id,title:doc.title||doc.id,items:new Set(),
+          bbox:doc.extent?.spatial?.bbox?.[0],
           interval:doc.extent?.temporal?.interval?.[0],
           color:Array.isArray(colors)&&colors.length===1?colors[0]:undefined}
         collections.push(node.collection)
@@ -103,7 +104,7 @@ function indexDocuments(documents,collections,warnings){
       const end=p.datetime||p.end_datetime||start
       event={
         id:uniqueId(ids,doc.id,owner?.id||url),sourceId:doc.id,collection:owner,url,
-        title:p.title||doc.id,properties:p,geometry:doc.geometry,
+        doc,title:p.title||doc.id,properties:p,geometry:doc.geometry,
         start:typeof start==='string'&&Number.isFinite(Date.parse(start))?start:undefined,
         end:typeof end==='string'&&Number.isFinite(Date.parse(end))?end:undefined,
         locations:[],routes:[],photos:[]

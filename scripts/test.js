@@ -29,7 +29,8 @@ try {
       {rel:'item',href:'./records/a.json'},{rel:'item',href:'https://example.org/records/b.json'}],
       assets:{essay:{href:'notes/essay.md',type:'text/markdown',title:'Essay'}}},
     '/records/a.json':{type:'Feature',id:'a',geometry:null,properties:{datetime:'2020-01-01T00:00:00Z',quality:0},
-      assets:{data:{href:'scene.tif',type:'image/tiff; application=geotiff',roles:['visual']},
+      assets:{data:{href:'scene.tif',type:'image/tiff; application=geotiff',roles:['visual'],
+          bands:[{name:'cover',nodata:0,'classification:classes':[{value:1,title:'Forest',color_hint:'1F8D49'}]}]},
         preview:{href:'preview.png',type:'image/png',roles:['thumbnail']},
         track:{title:'River walk',href:'../track.geojson',roles:['track']},stops:{href:'/stops.geojson',roles:['annotations']}}},
     '/records/b.json':{type:'Feature',id:'b',properties:{quality:false}},
@@ -68,6 +69,13 @@ try {
   await page.waitForSelector('[data-moment]')
   assert.equal(new URL(page.url()).searchParams.get('items'),'a')
   assert.equal(new URL(page.url()).searchParams.has('story'),false)
+  const metadata=page.locator('.item-details')
+  assert.equal(await metadata.getByText('data',{exact:true}).getAttribute('href'),'https://example.org/records/scene.tif')
+  assert.equal(await metadata.getByText('View JSON ↗').getAttribute('href'),'https://example.org/records/a.json')
+  await metadata.getByText('Band 1 · cover').click()
+  await metadata.getByText('Classes (1)').click()
+  assert(await metadata.getByText('Forest').isVisible())
+  assert(await metadata.getByText('0',{exact:true}).count()>=2)
   await page.locator('figure button').click()
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='River walk')
   // Plain Items with equal dates share one timeline pin, without story anchors.
@@ -107,9 +115,115 @@ try {
   await page.reload()
   await page.waitForSelector('#detail h2')
   assert.equal(await page.locator('#detail h2').textContent(),'a')
+  await checkPreviewFallback(page,base,docs)
+  await checkMapPreview(page,base,docs)
+  await checkLongTitle(page,base,docs)
   assert.deepEqual(errors, [])
   console.log('Static STAC, collection, map, reader and asset checks passed')
 } finally {
   await browser?.close()
   await server.close()
+}
+
+async function checkPreviewFallback(page,base,docs){
+  docs['/photos.json']={type:'Catalog',id:'photos',links:[
+    {rel:'item',href:'/broken-photo.json'},{rel:'item',href:'/working-photo.json'}]}
+  for(const [id,href] of [['broken','/missing.png'],['working','/working.png']]){
+    docs['/'+id+'-photo.json']={type:'Feature',id,properties:{datetime:'2024-01-01T00:00:00Z'},
+      assets:{preview:{href,type:'image/png',title:id+' preview'}}}
+  }
+  await page.route('https://example.org/working.png',route=>route.fulfill({
+    contentType:'image/png',headers:{'access-control-allow-origin':'*'},
+    body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aX8AAAAASUVORK5CYII=','base64')
+  }))
+  await page.setViewportSize({width:1390,height:1115})
+  await page.goto(base+'?catalog=https://example.org/photos.json')
+  await page.waitForSelector('body.archive')
+  await page.click('#gallery-tab')
+  const fallback=page.locator('#photos .preview-unavailable')
+  await fallback.waitFor()
+  const gap=await page.evaluate(()=>document.querySelector(".gallery-heading").getBoundingClientRect().top-
+    document.querySelector("header").getBoundingClientRect().bottom)
+  assert.equal(gap,32)
+  assert.equal(await fallback.textContent(),'Preview unavailable')
+  for(const width of [1200,390,320]){
+    await page.setViewportSize({width,height:840})
+    const box=await fallback.boundingBox()
+    assert(box.width>=70&&box.height>=70)
+    assert(await fallback.evaluate(el=>el.scrollWidth<=el.clientWidth&&el.scrollHeight<=el.clientHeight))
+  }
+  await page.getByRole('button',{name:'Enlarge broken preview'}).click()
+  const unavailable=page.locator('#gallery dialog .preview-unavailable')
+  await unavailable.waitFor()
+  assert.equal(await page.locator('#gallery dialog img').isVisible(),false)
+  await page.click('#next')
+  await page.waitForFunction(()=>{
+    const img=document.querySelector('#gallery dialog img')
+    return img.getClientRects().length>0&&img.complete&&img.naturalWidth>0
+  })
+  assert.equal(await unavailable.isVisible(),false)
+  await page.click('#previous')
+  await unavailable.waitFor()
+  await page.locator('#gallery dialog form button').click()
+}
+
+async function checkLongTitle(page,base,docs){
+  const longTitle='S1A_IW_SL1__1_SH_20141031T095929_20141031T100002_003072_003842'
+  docs['/long-title.json']={type:'Feature',id:longTitle,properties:{datetime:'2014-10-31T00:00:00Z'}}
+  await page.goto(base+'?catalog=https://example.org/long-title.json&items='+encodeURIComponent(longTitle))
+  await page.waitForSelector('#detail h2')
+  await page.evaluate(()=>document.fonts.ready)
+  for(const width of [1200,760,390]){
+    await page.setViewportSize({width,height:840})
+    const heading=await page.locator('#detail h2').evaluate(el=>{
+      const range=document.createRange()
+      range.selectNodeContents(el)
+      return {text:el.textContent,width:el.clientWidth,scrollWidth:el.scrollWidth,lines:range.getClientRects().length}
+    })
+    assert.equal(heading.text,longTitle)
+    assert(heading.scrollWidth<=heading.width+1)
+    assert(heading.lines>1)
+  }
+}
+
+async function checkMapPreview(page,base,docs){
+  docs['/years.json']={type:'Collection',id:'years',links:['a','b'].map(id=>({rel:'item',href:id+'.json'})),
+    extent:{spatial:{bbox:[[0,0,1,1]]}},
+    assets:{thumbnail:{href:'working.png',description:'a rendered in 2024',roles:['thumbnail']}}}
+  await page.goto(base+'?catalog=https://example.org/years.json&items=a')
+  const toggle=page.locator('#preview-controls input[type=checkbox]')
+  await page.waitForFunction(async()=>{
+    const {map}=await import(document.querySelector('script[src*="main.js"]').src)
+    return map?.getSource('asset-preview')?.getCanvas().width===1
+  })
+  assert(await toggle.isChecked())
+  await page.getByLabel('Preview opacity').fill('40')
+  const opacity=()=>page.evaluate(async()=>{
+    const {map}=await import(document.querySelector('script[src*="main.js"]').src)
+    return map.getLayer('asset-preview')&&map.getPaintProperty('asset-preview','raster-opacity')
+  })
+  assert.equal(await opacity(),.4)
+  await toggle.uncheck()
+  assert.equal(await opacity(),undefined)
+  await toggle.check()
+  await page.locator('#event-footer').getByText(/Next/).click()
+  await page.waitForFunction(()=>document.querySelector('#detail h2')?.textContent==='b')
+  assert.equal(await toggle.isChecked(),false)
+  assert.equal(await opacity(),undefined)
+  docs['/years.json'].extent.spatial.bbox=[[0,0,2,1]]
+  const loaded=page.waitForResponse('https://example.org/working.png')
+  await page.goto(base+'?catalog=https://example.org/years.json&items=a')
+  await (await loaded).finished()
+  await toggle.waitFor({state:'detached'})
+  assert.equal(await opacity(),undefined)
+  docs['/radar.json']={...docs['/a.json'],bbox:[-53.661625,69.582458,-45.827332,71.715393],
+    properties:{constellation:'sentinel-1','sar:product_type':'SLC'},
+    assets:{thumbnail:{href:'working.png',roles:['thumbnail']}}}
+  await page.goto(base+'?catalog=https://example.org/radar.json&items=a')
+  await page.waitForSelector('article img')
+  await page.waitForFunction(()=>document.querySelector('#map').dataset.visibleEvents!==undefined)
+  await page.waitForFunction(()=>document.querySelector('article img').naturalWidth>0)
+  const ratio=await page.locator('article img').evaluate(img=>img.clientWidth/img.clientHeight)
+  assert(Math.abs(ratio-1.216)<.01)
+  assert.equal(await opacity(),.85)
 }

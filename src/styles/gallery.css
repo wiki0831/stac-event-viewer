@@ -6,9 +6,10 @@
 #count{color:#645943;font:13px var(--type);white-space:nowrap}
 #photos{margin-top:20px;padding-bottom:64px}
 .strip{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;--height:clamp(170px,19vw,230px);--limit:410px}
-.print{position:relative;flex:var(--ratio) 1 calc(var(--height) * var(--ratio));min-width:0;max-width:min(100%,calc(var(--limit) * var(--ratio)));aspect-ratio:var(--ratio);background:#dfd5be}
+.print{--ratio:1;position:relative;flex:var(--ratio) 1 calc(var(--height) * var(--ratio));min-width:0;max-width:min(100%,calc(var(--limit) * var(--ratio)));aspect-ratio:var(--ratio);background:#dfd5be}
 .print>:first-child{display:block;position:absolute;inset:0;width:100%;height:100%;padding:0;border:0}
 .print img{display:block;width:100%;height:100%;object-fit:contain}
+.print .preview-unavailable{display:grid;place-items:center;width:100%;height:100%;padding:8px;text-align:center;overflow-wrap:anywhere}
 .print a+button{position:absolute;bottom:0;right:0;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:linear-gradient(135deg,transparent,#10130ebd);color:white}
 .print button svg{filter:drop-shadow(0 1px 2px #000)}
 .print a+button:hover{background:var(--orange)}
@@ -23,7 +24,10 @@
 
 #gallery dialog{width:min(1040px,96vw);background:#f4ecd8;color:var(--ink);border:0;overscroll-behavior:contain}
 #gallery dialog::backdrop{background:#12140fdf}
-#gallery dialog img{display:block;width:100%;height:61dvh;object-fit:contain;background:#20241e}
+#gallery dialog :is(img,.preview-unavailable){width:100%;height:61dvh;background:#20241e}
+#gallery dialog img{display:block;object-fit:contain}
+#gallery dialog .preview-unavailable{display:grid;place-items:center;color:#fff6de}
+#gallery dialog.unavailable img,#gallery dialog:not(.unavailable) .preview-unavailable{display:none}
 #gallery dialog p{font:18px/1.35 Georgia}
 #gallery dialog nav{justify-content:space-between}
 #gallery dialog button{font-size:14px;padding:9px}

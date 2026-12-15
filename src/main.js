@@ -1,3 +1,5 @@
+import {mapPreview,radarRatio} from './ui/map-preview.js'
+import {itemDetails} from './ui/item-details.js'
 import {catalogURL,setupNavigation,currentEvent,eventLink,updateNavigation} from './ui/navigation.js'
 import {markerColors} from './ui/colors.js'
 import {period,momentDate,reader,scrollToPassage} from './ui/events.js'
@@ -112,6 +114,7 @@ async function init(){
  map.on('movestart',e=>{if(e.originalEvent)$('#follow').checked=false})
  await new Promise(resolve=>map.once('style.load',resolve))
 }
+let clearPreview
 let ready
 function draw(data,focus=true){
  map.getSource('tracks').setData(data)
@@ -188,6 +191,7 @@ function renderEvent(d,token){
  const article=document.createElement('article')
  let words=0
  results.replaceChildren(article)
+ if(d.item)results.append(itemDetails(d.item))
  for(const {kind,asset,key,chunk} of d.blocks){
  if(kind==='markdown'){
  const part=document.createElement('div')
@@ -220,6 +224,11 @@ function renderEvent(d,token){
  const url=resolveHref(asset.href,d.url)
  if(kind==='photo'){
  const img=new Image()
+ const ratio=radarRatio(d.item,asset)
+ if(ratio){
+   img.className='radar-preview'
+   img.style.setProperty('--radar-ratio',ratio)
+ }
  el.dataset.photo=asset.id
  img.alt=asset.alt||asset.title||key;img.loading='lazy';img.src=url
  el.append(img)
@@ -316,6 +325,8 @@ async function render(jumpToStory=false){
  const changed=applyFilters()
  if(gallery?.sync(!changed && jumpToStory!==true && currentEvent(items)===selected && version>0))return
  cancelAnimationFrame(pendingFit)
+ clearPreview?.()
+ clearPreview=undefined
  const token=++version
  observer?.disconnect()
  dial?.disconnect?.()
@@ -356,6 +367,7 @@ async function render(jumpToStory=false){
    if(token!==version)return
    map.resize()
    if(d){
+     if(d.item)clearPreview=mapPreview(map,d.item,data.photos,bounds)
      const features=mapFeatures(d)
      map.getSource('moments').setData({...empty,features})
      draw(empty,false)

@@ -5,6 +5,7 @@ export function setupGallery({photos},items,render){
   const $=s=>document.querySelector(s)
   const gallery=$('#gallery'),main=$('main'),grid=$('#photos')
   const dialog=$('#gallery dialog'),mapTab=$('#viewer-tab'),galleryTab=$('#gallery-tab')
+  const dialogImage=dialog.querySelector('img')
   let index=0,readerY=0,galleryY=0
   const caption=p=>p.caption||p.title||p.alt||p.id
   const destinations=new Map()
@@ -47,11 +48,13 @@ export function setupGallery({photos},items,render){
     }
   }
   $('#reader-gallery').onclick=()=>galleryTab.click()
+  dialogImage.onerror=()=>dialog.classList.add('unavailable')
   function show(i){
     index=(i+photos.length)%photos.length
-    const p=photos[index],img=dialog.querySelector('img')
-    img.src=p.href
-    img.alt=p.alt||caption(p)
+    const p=photos[index]
+    dialog.classList.remove('unavailable')
+    dialogImage.alt=p.alt||caption(p)
+    dialogImage.src=p.href
     dialog.querySelector('p').textContent=caption(p)
     $('#photo-stories').replaceChildren(...linksFor(p).map(target=>storyLink(p,target)))
     dialog.querySelector('span').textContent=(index+1)+' / '+photos.length
@@ -76,7 +79,8 @@ export function setupGallery({photos},items,render){
     }
     img.onerror=()=>{
       const fallback=document.createElement('span')
-      fallback.textContent='Preview unavailable · '+(target?.item.title||caption(p))
+      fallback.className='preview-unavailable'
+      fallback.textContent='Preview unavailable'
       img.replaceWith(fallback)
     }
     img.src=p.href

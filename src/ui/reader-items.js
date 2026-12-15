@@ -89,6 +89,7 @@ export function readerItems(data){
     const geometries=related.map(e=>e.geometry).filter(Boolean)
     const geometry=geometries.length>1?{type:'GeometryCollection',geometries}:geometries[0]
     return {id:s.id,title:s.title,events:s.events,collection:data.collection||s.collection,narrative:!!s.narrative,
+      item:related.length===1?related[0]:undefined,
       color:related.length===1?related[0].properties.color:undefined,
       summary:Boolean(data.includeLinked&&s.narrative&&related.some(e=>!itemMarkdown.has(e.id))),
       blocks,url:s.url,md:s.url,geometry,moments:momentsFor(entries),
