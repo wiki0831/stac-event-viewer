@@ -4,7 +4,7 @@ import {storyLink} from './navigation.js'
 export function setupGallery(stories,render){
   const $=s=>document.querySelector(s)
   const gallery=$('#gallery'),main=$('main'),grid=$('#photos')
-  const dialog=$('#gallery dialog'),mapTab=$('#viewer-tab'),galleryTab=$('#gallery-tab')
+  const dialog=$('#gallery dialog'),collectionsTab=$('#viewer-tab'),galleryTab=$('#gallery-tab')
   const dialogImage=dialog.querySelector('img')
   let index=0,readerY=0,galleryY=0
   const caption=p=>p.caption||p.title||p.alt||p.id
@@ -41,7 +41,7 @@ export function setupGallery(stories,render){
     navigate(allPhotos.href)
   }
   history.scrollRestoration='manual'
-  for(const tab of [mapTab,galleryTab]){
+  for(const tab of [collectionsTab,galleryTab]){
     tab.onclick=e=>{
       if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
       e.preventDefault()
@@ -103,9 +103,8 @@ export function setupGallery(stories,render){
   }
   function updateLinks(){
     const url=new URL(location.href)
-    url.searchParams.delete('view')
     for(const link of document.querySelectorAll('[data-archive]'))link.href=storyLink()
-    mapTab.href=url
+    collectionsTab.href=storyLink()
     url.searchParams.set('view','Asset')
     if(galleryTab.hasAttribute('aria-disabled'))galleryTab.removeAttribute('href')
     else galleryTab.href=url
@@ -123,9 +122,13 @@ export function setupGallery(stories,render){
     gallery.hidden=!active
     main.hidden=active
     updateLinks()
-    const [current,other]=active?[galleryTab,mapTab]:[mapTab,galleryTab]
-    current.setAttribute('aria-current','page')
-    other.removeAttribute('aria-current')
+    const picker=$('.event-picker')
+    picker.hidden=!story&&!active
+    const current=active?galleryTab:story?picker:collectionsTab
+    for(const control of [collectionsTab,galleryTab,picker]){
+      if(control===current)control.setAttribute('aria-current','page')
+      else control.removeAttribute('aria-current')
+    }
     if(active){
       allPhotos.hidden=!story
       const all=new URL(storyLink(),location.href)

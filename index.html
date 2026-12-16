@@ -2,8 +2,8 @@
 <body>
 <header><div class="wrap"><a data-archive id="collection-title"></a>
 <div class="browse-controls">
-<div class="event-picker" hidden><strong aria-hidden="true"></strong><select aria-label="Choose collection"></select></div>
-<nav id="tabs" aria-label="Browse"><a href="?" id="viewer-tab">Map</a><a href="?view=Asset" id="gallery-tab">Asset</a></nav>
+<div class="event-picker" hidden><strong aria-hidden="true">Choose collection</strong><select disabled aria-label="Choose collection"></select></div>
+<nav id="tabs" aria-label="Browse"><a href="?" id="viewer-tab">Collections</a><a href="?view=Asset" id="gallery-tab">Asset</a></nav>
 </div>
 </div></header>
 <aside id="warnings" class="wrap" role="status"></aside>
@@ -19,13 +19,14 @@
 <div id="controls">
 <span id="status" role="status"></span>
 <label hidden><input id="follow" type="checkbox" checked> Follow</label>
+<label hidden><input id="pin-map" type="checkbox"> Pin map</label>
 <button id="all-stops" hidden>All locations</button>
 </div>
-<button type="button" id="map-toggle" aria-controls="map controls" aria-expanded="true">Hide map</button>
+<div id="map-divider" role="separator" tabindex="0" aria-label="Map height" aria-controls="map" aria-orientation="horizontal" aria-valuemin="0" aria-valuenow="0"></div>
 <div id="timeline" aria-label="Timeline"></div>
 <template id="collection-nav-links">
-<a rel="prev" aria-label="Previous collection"><span>Previous</span></a>
-<a data-archive>Overview</a>
+<a rel="prev" aria-label="Previous collection"><span>Prev<span class="nav-suffix">ious</span></span></a>
+<a data-archive>Collections</a>
 <a rel="next" aria-label="Next collection"><span>Next</span></a>
 </template>
 <div class="nav-drawer">

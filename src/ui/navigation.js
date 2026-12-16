@@ -47,20 +47,26 @@ export function setupNavigation(render){
 }
 
 export function updateNavigation(stories,current){
-  const container=document.querySelector('.event-picker')
-  container.hidden=!current
   const index=current?stories.findIndex(s=>s.id===current.id):-1
   for(const nav of document.querySelectorAll('.collection-nav')){
     nav.hidden=!current
     if(current)updateCollectionNav(nav,stories[index-1],stories[index+1])
   }
-  if(!current)return
-  container.style.setProperty('--event-color',eventColor(current))
+  const container=document.querySelector('.event-picker')
   const picker=container.querySelector('select')
+  const title=current?.title||'Choose collection'
+  container.classList.toggle('has-selection',Boolean(current))
+  container.style.setProperty('--event-color',current?eventColor(current):'')
+  container.querySelector('strong').textContent=title
+  picker.title=title
+  picker.disabled=!stories.length
   picker.replaceChildren(...stories.map(story=>new Option(story.title,storyLink(story))))
-  picker.value=storyLink(current)
-  container.querySelector('strong').textContent=current.title
-  picker.title=current.title
+  if(!current){
+    const placeholder=new Option(title,'')
+    placeholder.disabled=true
+    picker.prepend(placeholder)
+  }
+  picker.value=current?storyLink(current):''
 }
 
 function updateCollectionNav(nav,previous,next){

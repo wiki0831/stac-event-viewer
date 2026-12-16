@@ -1,7 +1,8 @@
+import {mapDivider} from './ui/map-divider.js'
 import {timelineSort} from './ui/timeline-sort.js'
 import {catalogURL,setupNavigation,currentStory,storyLink,updateNavigation} from './ui/navigation.js'
 import {markerColors} from './ui/colors.js'
-import {period,eventDate,reader,scrollToPassage} from './ui/events.js'
+import {period,eventDate,reader,scrollToPassage,atCollectionTitle} from './ui/events.js'
 import {timeline} from './ui/timeline.js'
 import {loadCatalog,read,resolveHref,CollectionLimitError} from './stac.js'
 import {icon} from './ui/icons.js'
@@ -16,9 +17,13 @@ let reading, dial
 const $=s=>document.querySelector(s)
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const panel=$('#panel'),results=$('#results')
+const header=$('header')
+new ResizeObserver(()=>{
+ panel.style.setProperty('--header-height',header.getBoundingClientRect().height+'px')
+}).observe(header,{box:'border-box'})
 let stories=[],events=[],selected,observer,map,version=0,problem=''
 const timelineRows=()=>$('#timeline .event-rows')||$('#timeline')
-const mapBox=$('#map'),mapToggle=$('#map-toggle')
+const mapBox=$('#map')
 let deferredFit
 function resizeMap(){
  if(!map||!mapBox.offsetHeight)return
@@ -29,13 +34,13 @@ function resizeMap(){
  }
 }
 new ResizeObserver(resizeMap).observe(mapBox)
-mapToggle.onclick=()=>{
- const hide=!mapBox.hidden
- mapBox.hidden=hide
- $('#controls').hidden=hide
- mapToggle.setAttribute('aria-expanded',String(!hide))
- mapToggle.textContent=hide?'Show map':'Hide map'
+const pinMap=$('#pin-map')
+const syncDivider=mapDivider(panel,mapBox,$('#controls'),$('#map-divider'),pinMap)
+function sizeReaderMap(position){
+ const shrink=pinMap.checked?0:Math.min(300,Math.round(position/2))
+ mapBox.style.setProperty('--map-shrink',shrink+'px')
 }
+pinMap.onchange=()=>sizeReaderMap(Math.max(0,scrollY))
 let archiveScroll=0
 // Keep page scrolling over the pinned map. Trackpad pinches arrive as Ctrl+wheel.
 $('#map').addEventListener('wheel',event=>{
@@ -57,7 +62,10 @@ async function load(){
  $('#results').textContent='Loading collections…'
  const catalog=await loadCatalog(catalogURL())
  stories=catalog.stories
- sorter=timelineSort(stories,()=>gallery.updateLinks())
+ sorter=timelineSort(stories,()=>{
+   gallery.updateLinks()
+   updateNavigation(stories,selected)
+ })
  events=catalog.events
  showCollection(catalog.root)
  $('#collection-title').title=catalog.root.description||''
@@ -263,7 +271,7 @@ function validRoute(data){
  default:return false
  }
 }
-function renderStory(d,token){
+function renderStory(d,token,extent){
  const article=document.createElement('article')
  let words=0
  results.replaceChildren(article)
@@ -350,11 +358,21 @@ function renderStory(d,token){
    }else index.append(time)
    if(d.markdown)article.prepend(index)
  }
- reading=reader(article,d.events,showEvent)
+ reading=reader(article,d.events,showEvent,()=>{
+   latest=null
+   cancelAnimationFrame(pendingFit)
+   pointFocus=null
+   if(!map?.getSource('events'))return
+   map.setFilter('active-event',['==','event',''])
+   if(!extent||!$('#follow').checked)return
+   draw(empty,false)
+   $('#status').textContent=''
+   fit(extent)
+ })
  article.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.replaceWith('Image unavailable')},true)
  let latest
  async function focusRoute(btn,manual=false){
- if(!manual&&!$('#follow').checked)return
+ if(!manual&&(atCollectionTitle()||!$('#follow').checked))return
  latest=btn
  const {url,asset}=btn.route
  try{
@@ -380,6 +398,7 @@ function updatePanel(){
  if($('main').hidden)return
  // Clamp Safari's rubber-band scrolling and ignore small direction changes.
  const position=Math.max(0,Math.min(window.scrollY,document.documentElement.scrollHeight-innerHeight))
+ if(selected)sizeReaderMap(position)
  const pastTitle=selected && $('#detail').getBoundingClientRect().bottom<=$('#timeline').getBoundingClientRect().bottom
  if(!pastTitle || position===0 || Math.abs(position-lastScroll)>=8){
    panel.classList.toggle('reading',Boolean(pastTitle && position>lastScroll))
@@ -414,6 +433,7 @@ async function render(jumpToStory=false){
    }
  }
  document.title=d?d.title+' · '+$('#collection-title').textContent:$('#collection-title').textContent
+ updateNavigation(stories,d)
  if(gallery?.sync(d,jumpToStory!==true&&d===selected&&version>0))return
  if(!selected)archiveScroll=timelineRows().scrollTop
  cancelAnimationFrame(pendingFit)
@@ -426,15 +446,17 @@ async function render(jumpToStory=false){
  deferredFit=null
  pointFocus=null
  panel.classList.toggle('pinned',Boolean(d))
+ pinMap.parentElement.hidden=!d
  document.body.classList.toggle('archive',!d)
- updateNavigation(stories,d)
+ syncDivider(Boolean(d))
  $('#detail').innerHTML=d?`<h2>${esc(d.title)}</h2><span class="dates">${icon('date')}${esc(period(d))}</span>`:''
  const stops=d?locations(d).map(f=>f.geometry):[]
+ const extent=stops.length>1?{type:'GeometryCollection',geometries:stops}:stops[0]
  $('#all-stops').hidden=!stops.length||!d?.events.length
  $('#all-stops').onclick=()=>{
    if(!map)return
    $('#follow').checked=false
-   fit(stops.length===1?stops[0]:{type:'GeometryCollection',geometries:stops})
+   fit(extent)
    $('#status').textContent='All locations'
  }
  $('#follow').parentElement.hidden=!d||(!routes(d).length&&!d.events?.some(f=>f.geometry))
@@ -445,7 +467,7 @@ async function render(jumpToStory=false){
  ready??=init()
  showTimeline()
  if(d){
-   renderStory(d,token)
+   renderStory(d,token,extent)
    const params=new URLSearchParams(location.search)
    const photo=params.get('photo')
    const itemId=params.get('event')
@@ -473,10 +495,11 @@ async function render(jumpToStory=false){
    resizeMap()
    if(d){
      const features=mapFeatures(d)
+     map.setFilter('active-event',['==','event',''])
      map.getSource('events').setData({...empty,features})
      draw(empty,false)
      $('#status').textContent=d.geometry||features.length?'':'Location pending'
-     if(stops.length)fit(stops.length===1?stops[0]:{...empty,features})
+     if(extent)fit(extent)
      reading?.track()
      const current=d.events?.find(f=>f.id===$('[data-event][aria-current]')?.dataset.event)
      if(current)showEvent(current,false)

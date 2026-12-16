@@ -33,13 +33,15 @@ export function eventDate({properties:p}){
   return end===start?start:start+' – '+end
 }
 
-// The panel shrinks in normal flow, so its height cancels out of the offset.
+function readerInset(){
+  return document.querySelector('header').offsetHeight+document.querySelector('#panel').offsetHeight
+}
 export function scrollToPassage(element){
-  window.scrollBy(0,element.getBoundingClientRect().top-document.querySelector('#panel').offsetHeight-24)
+  window.scrollBy(0,element.getBoundingClientRect().top-readerInset()-24)
 }
 
 // Keep reading order independent of event chronology.
-export function reader(article,events,activate){
+export function reader(article,events,activate,showCollection){
   const anchors=Array.from(article.querySelectorAll('[data-event]'))
   let current, jumpY, target
   // Lazy photos above a deep link can expand after the initial scroll.
@@ -86,12 +88,30 @@ export function reader(article,events,activate){
   function track(){
     if(jumpY!==undefined){
       if(scrollY===jumpY)return
+      // A shrinking map can clamp a deep link to the new bottom of a short story.
+      if(jumpY>scrollY && scrollY+innerHeight>=document.documentElement.scrollHeight-1){
+        jumpY=scrollY
+        return
+      }
       release()
     }
+    if(atCollectionTitle()){
+      if(current){
+        current.removeAttribute('aria-current')
+        current=null
+        showCollection()
+      }
+      return
+    }
+    if(!current && article.getBoundingClientRect().top>=innerHeight)return
     const atEnd=scrollY+innerHeight>=document.documentElement.scrollHeight-1
-    const line=Math.max(innerHeight*.44,document.querySelector('#panel').offsetHeight+36)
+    const line=Math.max(innerHeight*.44,readerInset()+36)
     const active=atEnd?anchors.at(-1):anchors.filter(a=>a.getBoundingClientRect().top<=line).at(-1)
     select(active||anchors[0])
   }
   return {jump,jumpPhoto,track,disconnect:release}
+}
+
+export function atCollectionTitle(){
+  return scrollY<=0 || document.querySelector('#detail').getBoundingClientRect().top>=readerInset()
 }

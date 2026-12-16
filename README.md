@@ -29,7 +29,9 @@ Anyone who can reach the dev server can access the entire proxied server. Use a 
 
 ## Browse Collections
 
-- Select **Hide map** to give the timeline or Collection more room. **Show map** restores the map. The choice stays in effect as you browse until you reload.
+- On the Collections overview or inside a Collection, drag the divider between the map and timeline. Drag all the way up to hide the map, or tap the divider to collapse or restore it. With the divider focused, use the up and down arrows to resize, Home to hide, and End to maximize.
+- While reading, the map shrinks as you scroll down and expands as you return to the title. Check **Pin map** to keep it at full height, or drag the divider to pin a custom height. Uncheck **Pin map** to resume automatic sizing.
+- The tab remembers separate divider positions for the overview and reader, including collapsed maps and the Pin map setting. Reloading the page keeps these preferences.
 - Select a duration bar or an undated Collection to open it. Select a diamond or map marker to jump to an Item. Numbered groups show nearby dates or shared coordinates.
 - Dated Items without geometry still appear on the timeline. **Follow** moves the map as you read. **All locations** fits the mapped locations in view.
 - **Previous** and **Next** follow the selected sort order. **Overview** returns to the Collection list.

@@ -1,6 +1,15 @@
 #tabs{gap:0;flex-shrink:0;border:1px solid var(--ink)}
 #tabs a{padding:8px 15px;font-weight:bold;font-size:14px}
-#tabs a[aria-current],#tabs a[href]:hover{background:var(--ink);color:#fff6de}
+#tabs a:first-child{border-inline-end:1px solid var(--ink)}
+@media(min-width:741px){
+  .browse-controls [aria-current]{background:var(--ink);color:#fff6de}
+}
+#tabs a[href]:not([aria-current]):hover{background:#292e2610}
+@media(max-width:740px){
+  #tabs{width:100%}
+  #tabs a{flex:1;justify-content:center}
+  #tabs a[aria-current]{background:var(--ink);color:#fff6de}
+}
 #tabs a[aria-disabled]{opacity:.55;cursor:not-allowed}
 .gallery-heading{display:flex;align-items:baseline;gap:16px;margin:32px 0 8px;border-bottom:3px double var(--ink);padding-bottom:16px}
 .gallery-heading h2{margin:0;width:auto;font-size:clamp(42px,5vw,64px)}
