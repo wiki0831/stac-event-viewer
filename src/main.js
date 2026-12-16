@@ -12,19 +12,28 @@ import purify from 'dompurify'
 import {gpx} from '@tmcw/togeojson'
 import {setupGallery} from './ui/gallery.js'
 import {loadStory} from './ui/reader-items.js'
+import {$,isPlainClick} from './ui/dom.js'
 
-let reading, dial
-const $=s=>document.querySelector(s)
-const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
-const panel=$('#panel'),results=$('#results')
-const header=$('header')
+const panel=$('#panel'),results=$('#results'),header=$('header'),mapBox=$('#map')
+const follow=$('#follow'),status=$('#status'),warnings=$('#warnings'),detail=$('#detail')
+const timelineHost=$('#timeline'),allStops=$('#all-stops'),collectionTitle=$('#collection-title')
+const readerView=$('main'),controls=$('#controls')
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+const empty={type:'FeatureCollection',features:[]}
+// Catalog state.
+let stories=[],events=[],problem='',gallery,sorter,visit
+const cache=new Map()
+// View state. version invalidates async work from a previous render.
+let selected,reading,dial,observer,version=0,requestId=0,archiveScroll=0,lastScroll=0
+// Map state.
+let map,Marker,ready,storyPopup,deferredFit,pendingFit,pointFocus
+const counts=[]
+const pointsOf=geometry=>geometry?.type==='MultiPoint'?geometry.coordinates:
+  geometry?.type==='Point'?[geometry.coordinates]:[]
 new ResizeObserver(()=>{
  panel.style.setProperty('--header-height',header.getBoundingClientRect().height+'px')
 }).observe(header,{box:'border-box'})
-let stories=[],events=[],selected,observer,map,version=0,problem=''
-const timelineRows=()=>$('#timeline .event-rows')||$('#timeline')
-const mapBox=$('#map')
-let deferredFit
+const timelineRows=()=>timelineHost.querySelector('.event-rows')||timelineHost
 function resizeMap(){
  if(!map||!mapBox.offsetHeight)return
  const canvas=map.getCanvas()
@@ -38,26 +47,22 @@ function resizeMap(){
  }
 }
 new ResizeObserver(resizeMap).observe(mapBox)
-const syncDivider=mapDivider(panel,mapBox,$('#controls'),$('#map-divider'))
-let archiveScroll=0
+const syncDivider=mapDivider(panel,mapBox,controls,$('#map-divider'))
 // Keep page scrolling over the pinned map. Trackpad pinches arrive as Ctrl+wheel.
-$('#map').addEventListener('wheel',event=>{
+mapBox.addEventListener('wheel',event=>{
  if(selected && !event.ctrlKey)event.stopPropagation()
 },{capture:true,passive:true})
 
-let visit
 function showCollection(collection){
  const title=collection.title?.trim()||collection.id||'STAC Collection Viewer'
  const description=collection.description||''
  document.title=title
- $('#collection-title').textContent=title
+ collectionTitle.textContent=title
  $('meta[name="description"]').content=description
 }
 
-let gallery,sorter,requestId=0
-const cache=new Map()
 async function load(){
- $('#results').textContent='Loading collections…'
+ results.textContent='Loading collections…'
  const catalog=await loadCatalog(catalogURL())
  stories=catalog.stories
  sorter=timelineSort(stories,()=>{
@@ -66,17 +71,16 @@ async function load(){
  })
  events=catalog.events
  showCollection(catalog.root)
- $('#collection-title').title=catalog.root.description||''
+ collectionTitle.title=catalog.root.description||''
  if(catalog.warnings.length)problem='Some catalog resources could not be loaded.'
- gallery=setupGallery(stories,render)
+ gallery=setupGallery(stories,(path,jump)=>visit(path,jump))
 }
 function locations(d){
  const mapped=d.events.filter(f=>f.geometry)
  return mapped.length?mapped:d.geometry?[d]:[]
 }
+// scripts/test.js imports the live map binding.
 export {map}
-let pendingFit,pointFocus
-const empty={type:'FeatureCollection',features:[]}
 async function init(){
  const {default:lib}=await import('maplibre-gl')
  await import('maplibre-gl/dist/maplibre-gl.css')
@@ -131,7 +135,7 @@ async function init(){
          link.textContent=event.title+' · '+story.title
          link.href=href
          link.onclick=e=>{
-           if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
+           if(!isPlainClick(e))return
            e.preventDefault()
            visit(link.href)
          }
@@ -151,25 +155,28 @@ async function init(){
    history.replaceState(history.state,'',storyLink(selected,feature,point))
    reading?.jump(event)
  })
- map.on('movestart',e=>{if(e.originalEvent)$('#follow').checked=false})
+ map.on('movestart',e=>{if(e.originalEvent)follow.checked=false})
  await new Promise(resolve=>map.once('style.load',resolve))
 }
-let ready,storyPopup,Marker
-const counts=[]
 function draw(data,focus=true){
  map.getSource('tracks').setData(data)
  if(focus)fit(data)
 }
 function bounds(data){
- let box=[Infinity,Infinity,-Infinity,-Infinity]
- function visit(o){
- if(Array.isArray(o)){
- if(typeof o[0]==='number'){box=[Math.min(box[0],o[0]),Math.min(box[1],o[1]),Math.max(box[2],o[0]),Math.max(box[3],o[1])]}
- else o.forEach(visit)
- }else if(o)visit(o.geometry||o.coordinates||o.features||o.geometries)
+ // Update the extremes in place. Long GPX tracks can have many thousands of points.
+ let west=Infinity,south=Infinity,east=-Infinity,north=-Infinity
+ function extend(o){
+   if(Array.isArray(o)){
+     if(typeof o[0]==='number'){
+       if(o[0]<west)west=o[0]
+       if(o[0]>east)east=o[0]
+       if(o[1]<south)south=o[1]
+       if(o[1]>north)north=o[1]
+     }else for(const child of o)extend(child)
+   }else if(o)extend(o.geometry||o.coordinates||o.features||o.geometries)
  }
- visit(data)
- return box
+ extend(data)
+ return [west,south,east,north]
 }
 function mapFeatures(story){
  return locations(story).flatMap(location=>{
@@ -193,7 +200,6 @@ function fit(data){
  const padding=selected?{top:inset,bottom:32,left:32,right:32}:{top:20,bottom:38,left:24,right:24}
  if(data.type==='MultiPoint'){
    // Leave a clear area between the location controls and the zoom buttons.
-   const controls=$('#controls')
    if(controls.clientWidth<mapBox.clientWidth/2){
      padding.left=controls.offsetLeft+controls.offsetWidth+20
      padding.right=60
@@ -201,7 +207,7 @@ function fit(data){
      padding.bottom=30
    }else padding.top=controls.offsetTop+controls.offsetHeight+30
  }
- if(box.every(Number.isFinite))map.fitBounds(box,{padding,maxZoom,duration:matchMedia('(prefers-reduced-motion: reduce)').matches?0:650})
+ if(box.every(Number.isFinite))map.fitBounds(box,{padding,maxZoom,duration:reducedMotion.matches?0:650})
 }
 function overview(){
  if(!map?.getSource('tracks')||selected)return
@@ -211,8 +217,7 @@ function overview(){
    const geometry=event.geometry
    if(!geometry)continue
    const properties={...markerColors(event.stories[0]),event:event.url}
-   const points=geometry.type==='MultiPoint'?geometry.coordinates:
-     geometry.type==='Point'?[geometry.coordinates]:[]
+   const points=pointsOf(geometry)
    if(!points.length)features.push({type:'Feature',geometry,properties})
    for(const [index,coordinates] of points.entries()){
      const key=coordinates.slice(0,2).join(',')
@@ -234,12 +239,11 @@ function overview(){
  map.getSource('events').setData({...empty,features})
  draw(empty,false)
  if(features.length)fit({...empty,features})
- $('#status').textContent=features.length?'':'No mapped items'
+ status.textContent=features.length?'':'No mapped items'
 }
 function pointIndex(geometry,coordinates){
- if(!coordinates||!geometry)return -1
- const points=geometry.type==='MultiPoint'?geometry.coordinates:geometry.type==='Point'?[geometry.coordinates]:[]
- return points.findIndex(p=>p[0]===coordinates[0]&&p[1]===coordinates[1])
+ if(!coordinates)return -1
+ return pointsOf(geometry).findIndex(p=>p[0]===coordinates[0]&&p[1]===coordinates[1])
 }
 function showEvent(feature,explicit){
  dial?.selectEvent(feature)
@@ -249,9 +253,9 @@ function showEvent(feature,explicit){
  const filter=['==','event',feature.id]
  const index=feature.geometry?.type==='MultiPoint'?pointIndex(feature.geometry,pointFocus?.coordinates):-1
  map.setFilter('active-event',index>=0?['all',filter,['==','point',index]]:filter)
- $('#status').textContent=feature.geometry?p.title:''
+ status.textContent=feature.geometry?p.title:''
  cancelAnimationFrame(pendingFit)
- if(!feature.geometry || (!explicit && !$('#follow').checked))return
+ if(!feature.geometry || (!explicit && !follow.checked))return
  const geometry=pointFocus?{type:'Point',coordinates:pointFocus.coordinates}:feature.geometry
  pendingFit=requestAnimationFrame(()=>fit(geometry))
 }
@@ -279,16 +283,19 @@ function renderStory(d,token,extent){
  let words=0
  for(const {kind,asset,key,chunk} of d.blocks){
  if(kind==='markdown'){
+ // A template is inert: images load only after their URLs are resolved and they are marked lazy.
+ const template=document.createElement('template')
+ template.innerHTML=purify.sanitize(marked.parse(chunk),{USE_PROFILES:{html:true},FORBID_TAGS:['style','form','input','button'],FORBID_ATTR:['style','id','class','srcset']})
+ for(const img of template.content.querySelectorAll('img')){
+   try{img.loading='lazy';img.src=resolveHref(img.getAttribute('src'),d.md)}catch{img.replaceWith('Image unavailable')}
+ }
+ for(const a of template.content.querySelectorAll('a[href]')){
+   let url;try{url=new URL(a.getAttribute('href'),d.md||location.href)}catch{a.removeAttribute('href');continue}
+   if(/^https?:$/.test(url.protocol))a.href=url
+   else a.removeAttribute('href')
+ }
  const part=document.createElement('div')
- part.innerHTML=purify.sanitize(marked.parse(chunk),{USE_PROFILES:{html:true},FORBID_TAGS:['style','form','input','button'],FORBID_ATTR:['style','id','class','srcset']})
- for(const img of part.querySelectorAll('img')){
- try{img.src=resolveHref(img.getAttribute('src'),d.md);img.loading='lazy'}catch{img.replaceWith('Image unavailable')}
- }
- for(const a of part.querySelectorAll('a[href]')){
- let url;try{url=new URL(a.getAttribute('href'),d.md||location.href)}catch{a.removeAttribute('href');continue}
- if(/^https?:$/.test(url.protocol))a.href=url
- else a.removeAttribute('href')
- }
+ part.append(template.content)
  words+=part.textContent.match(/\S+/g)?.length||0
  article.append(part)
  continue
@@ -324,11 +331,10 @@ function renderStory(d,token,extent){
  }
  }catch{el.textContent='Asset unavailable'}
  }
- {
-   for(const heading of article.querySelectorAll('[data-event] + div > :is(h2,h3):first-child')){
-     const marker=heading.parentElement.previousElementSibling
-     marker.textContent=marker.dataset.date
-   }
+ // A passage that opens with its own heading only needs the date in its marker.
+ for(const heading of article.querySelectorAll('[data-event] + div > :is(h2,h3):first-child')){
+   const marker=heading.parentElement.previousElementSibling
+   marker.textContent=marker.dataset.date
  }
  if(d.markdown){
    const headings=[...article.querySelectorAll('h2')]
@@ -362,30 +368,30 @@ function renderStory(d,token,extent){
    article.prepend(index)
  }
  results.replaceChildren(article)
+ let latest
  reading=reader(article,eventsById,showEvent,()=>{
    latest=null
    cancelAnimationFrame(pendingFit)
    pointFocus=null
    if(!map?.getSource('events'))return
    map.setFilter('active-event',['==','event',''])
-   if(!extent||!$('#follow').checked)return
+   if(!extent||!follow.checked)return
    draw(empty,false)
-   $('#status').textContent=''
+   status.textContent=''
    fit(extent)
  })
  article.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.replaceWith('Image unavailable')},true)
- let latest
  async function focusRoute(btn,manual=false){
-   if(!manual&&(atCollectionTitle()||!$('#follow').checked))return
+   if(!manual&&(atCollectionTitle()||!follow.checked))return
    latest=btn
    try{
      await ready
      // Share an in-flight load with clicks and subsequent visits to this passage.
      btn.route.pending??=loadRoute(btn.route)
      const data=await btn.route.pending
-     if(token!==version||latest!==btn||(!manual&&!$('#follow').checked))return
+     if(token!==version||latest!==btn||(!manual&&!follow.checked))return
      draw(data,manual||!pointFocus)
-     $('#status').textContent=btn.route.asset.title||'Route selected'
+     status.textContent=btn.route.asset.title||'Route selected'
    }catch(e){
      btn.route.pending=null
      console.error(e)
@@ -401,15 +407,14 @@ function renderStory(d,token,extent){
  }
 }
 function showTimeline(){
- dial=timeline($('#timeline'),stories,selected,(story,event)=>visit(storyLink(story,event)),id=>reading?.jump(id),events,sorter)
+ dial=timeline(timelineHost,stories,selected,(story,event)=>visit(storyLink(story,event)),id=>reading?.jump(id),events,sorter)
  if(!selected)timelineRows().scrollTop=archiveScroll
 }
-let lastScroll=0
 function updatePanel(){
- if(!selected||$('main').hidden)return
+ if(!selected||readerView.hidden)return
  // Clamp Safari's rubber-band scrolling and ignore small direction changes.
  const position=Math.max(0,Math.min(window.scrollY,document.documentElement.scrollHeight-innerHeight))
- const pastTitle=$('#detail').getBoundingClientRect().bottom<=$('#timeline').getBoundingClientRect().bottom
+ const pastTitle=detail.getBoundingClientRect().bottom<=timelineHost.getBoundingClientRect().bottom
  if(!pastTitle || position===0 || Math.abs(position-lastScroll)>=8){
    panel.classList.toggle('reading',Boolean(pastTitle && position>lastScroll))
    lastScroll=position
@@ -423,10 +428,10 @@ async function render(jumpToStory=false){
  sorter.apply(new URLSearchParams(location.search).get('sortby'))
  const story=currentStory(stories)
  let d
- $('#warnings').textContent=problem
+ warnings.textContent=problem
  if(story){
    if(!cache.has(story)){
-     $('#warnings').textContent='Loading collection…'
+     warnings.textContent='Loading collection…'
      cache.set(story,loadStory(story).catch(error=>{
        cache.delete(story)
        throw error
@@ -435,16 +440,16 @@ async function render(jumpToStory=false){
    try{
      d=await cache.get(story)
      if(request!==requestId)return
-     $('#warnings').textContent=d.warnings.length?'Some collection assets could not be loaded.':''
+     warnings.textContent=d.warnings.length?'Some collection assets could not be loaded.':''
    }catch(error){
      if(request!==requestId)return
      console.error(error)
-     $('#warnings').textContent='Could not load this collection. Select it again to retry.'
+     warnings.textContent='Could not load this collection. Select it again to retry.'
    }
  }
- document.title=d?d.title+' · '+$('#collection-title').textContent:$('#collection-title').textContent
+ document.title=d?d.title+' · '+collectionTitle.textContent:collectionTitle.textContent
  updateNavigation(stories,d)
- if(gallery?.sync(d,jumpToStory!==true&&d===selected&&version>0))return
+ if(gallery.sync(d,jumpToStory!==true&&d===selected&&version>0))return
  if(!selected)archiveScroll=timelineRows().scrollTop
  cancelAnimationFrame(pendingFit)
  const token=++version
@@ -459,22 +464,32 @@ async function render(jumpToStory=false){
  panel.classList.toggle('pinned',Boolean(d))
  document.body.classList.toggle('archive',!d)
  syncDivider(Boolean(d))
- $('#detail').innerHTML=d?`<h2>${esc(d.title)}</h2><span class="dates">${icon('date')}${esc(period(d))}</span>`:''
+ detail.replaceChildren()
+ if(d){
+   const heading=document.createElement('h2')
+   heading.textContent=d.title
+   const dates=document.createElement('span')
+   dates.className='dates'
+   dates.innerHTML=icon('date')
+   dates.append(period(d))
+   detail.append(heading,dates)
+ }
  const stops=d?locations(d).map(f=>f.geometry):[]
  const extent=stops.length>1?{type:'GeometryCollection',geometries:stops}:stops[0]
- $('#all-stops').hidden=!stops.length||!d?.events.length
- $('#all-stops').onclick=()=>{
+ allStops.hidden=!stops.length||!d?.events.length
+ allStops.onclick=()=>{
    if(!map)return
-   $('#follow').checked=false
+   follow.checked=false
    fit(extent)
-   $('#status').textContent='All locations'
+   status.textContent='All locations'
  }
- $('#follow').parentElement.hidden=!d||(!d.blocks.some(b=>b.kind==='route')&&!d.events?.some(f=>f.geometry))
- $('#follow').checked=true
- $('#status').textContent=''
+ follow.parentElement.hidden=!d||(!d.blocks.some(b=>b.kind==='route')&&!d.events?.some(f=>f.geometry))
+ follow.checked=true
+ status.textContent=''
  window.scrollTo(0,0)
  updatePanel()
- ready??=init()
+ // Clear a failed map load so the next render can retry it.
+ ready??=init().catch(error=>{ready=null;throw error})
  showTimeline()
  if(d){
    renderStory(d,token,extent)
@@ -509,19 +524,19 @@ async function render(jumpToStory=false){
      map.setFilter('active-event',['==','event',''])
      map.getSource('events').setData({...empty,features})
      draw(empty,false)
-     $('#status').textContent=d.geometry||features.length?'':'Location pending'
+     status.textContent=d.geometry||features.length?'':'Location pending'
      if(extent)fit(extent)
      reading?.track()
      const current=d.events?.find(f=>f.id===$('[data-event][aria-current]')?.dataset.event)
      if(current)showEvent(current,false)
    }else overview()
- }catch(e){console.error(e);$('#status').textContent='Map unavailable'}
+ }catch(e){console.error(e);status.textContent='Map unavailable'}
 }
 async function start(){
  try{await load()}catch(e){
    console.error(e)
-   $('#results').textContent=e instanceof CollectionLimitError?e.message:'Catalog unavailable.'
-   $('#panel').hidden=true
+   results.textContent=e instanceof CollectionLimitError?e.message:'Catalog unavailable.'
+   panel.hidden=true
    return
  }
 

@@ -1,4 +1,5 @@
 import {eventColor} from './colors.js'
+import {isPlainClick} from './dom.js'
 
 const configured=import.meta.env.VITE_STAC_CATALOG||document.querySelector('meta[name="stac-catalog"]').content
 export const catalogURL=()=>new URL(new URLSearchParams(location.search).get('catalog')||configured,document.baseURI)
@@ -31,13 +32,14 @@ export function setupNavigation(render){
   for(const nav of document.querySelectorAll('.collection-nav')){
     nav.replaceChildren(template.content.cloneNode(true))
   }
-  const visit=path=>{
+  // jump=true scrolls to the linked passage even when the collection is already open.
+  const visit=(path,jump=false)=>{
     history.pushState(null,'',path)
-    render()
+    render(jump)
   }
   document.addEventListener('click',event=>{
     const link=event.target.closest('[data-archive], .collection-nav a[href]')
-    if(!link||event.defaultPrevented||event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return
+    if(!link||event.defaultPrevented||!isPlainClick(event))return
     event.preventDefault()
     visit(link.pathname+link.search)
   })

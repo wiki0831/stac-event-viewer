@@ -42,8 +42,12 @@ export function eventDate({properties:p}){
   return end===start?start:start+' – '+end
 }
 
+// Scroll tracking runs on every frame, so look up the fixed page elements once.
+let header,panel,detail
 function readerInset(){
-  return document.querySelector('header').offsetHeight+document.querySelector('#panel').offsetHeight
+  header??=document.querySelector('header')
+  panel??=document.querySelector('#panel')
+  return header.offsetHeight+panel.offsetHeight
 }
 export function scrollToPassage(element){
   window.scrollBy(0,element.getBoundingClientRect().top-readerInset()-24)
@@ -131,5 +135,6 @@ export function reader(article,eventsById,activate,showCollection){
 }
 
 export function atCollectionTitle(inset=readerInset()){
-  return scrollY<=0 || document.querySelector('#detail').getBoundingClientRect().top>=inset
+  detail??=document.querySelector('#detail')
+  return scrollY<=0 || detail.getBoundingClientRect().top>=inset
 }

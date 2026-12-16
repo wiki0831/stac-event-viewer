@@ -1,8 +1,8 @@
 import '../styles/gallery.css'
 import {storyLink,updatePicker} from './navigation.js'
+import {$,isPlainClick} from './dom.js'
 
-export function setupGallery(stories,render){
-  const $=s=>document.querySelector(s)
+export function setupGallery(stories,navigate){
   const gallery=$('#gallery'),main=$('main'),grid=$('#photos')
   const dialog=$('#gallery dialog'),collectionsTab=$('#viewer-tab'),galleryTab=$('#gallery-tab')
   const dialogImage=dialog.querySelector('img')
@@ -24,20 +24,16 @@ export function setupGallery(stories,render){
     a.href=storyLink(story,event)+'&photo='+encodeURIComponent(p.id)
     a.textContent=story.title
     a.onclick=e=>{
-      if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
+      if(!isPlainClick(e))return
       e.preventDefault()
       navigate(a.href,true)
     }
     return a
   }
-  const navigate=(url,jump=false)=>{
-    history.pushState(null,'',url)
-    render(jump)
-  }
   history.scrollRestoration='manual'
   for(const tab of [collectionsTab,galleryTab]){
     tab.onclick=e=>{
-      if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
+      if(!isPlainClick(e))return
       e.preventDefault()
       if(tab.href&&!tab.hasAttribute('aria-current'))navigate(tab.href)
     }

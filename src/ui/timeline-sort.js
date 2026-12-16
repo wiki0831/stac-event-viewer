@@ -1,3 +1,5 @@
+import {today as currentDate} from './dom.js'
+
 function dateValue(value){
   const time=Date.parse(value)
   return Number.isFinite(time)?time:null
@@ -8,7 +10,7 @@ export function timelineSort(stories,updateLinks){
   const options=new Map([['','Catalog order'],['-start','Start · newest'],['start','Start · oldest'],
     ['end','End · earliest'],['-end','End · latest'],['-duration','Duration · longest'],
     ['duration','Duration · shortest']])
-  const today=new Date().toISOString().slice(0,10)
+  const today=currentDate()
   function value(story,field){
     const interval=story.source.doc.extent?.temporal?.interval?.[0]
     switch(field){

@@ -1,6 +1,7 @@
 import {datePins} from './date-pins.js'
 import {applyColor,eventColor} from './colors.js'
 import {eventDate,period} from './events.js'
+import {today} from './dom.js'
 // Use integer calendar months so partial dates retain their original precision.
 const month = (s, end = false) =>
   Number(s.slice(0, 4)) * 12 + (s.length >= 7 ? Number(s.slice(5, 7)) - 1 : end ? 11 : 0)
@@ -159,7 +160,7 @@ export function timeline(host, stories, selected, open, jump, events, sorter){
     }
   }
   const spans = stories.filter(d => d.start).map(d => ({
-    d, from:month(d.start), to:month(d.end === null ? new Date().toISOString().slice(0,10) : d.end || d.start, true)
+    d, from:month(d.start), to:month(d.end === null ? today() : d.end || d.start, true)
   }))
   const dated=events.filter(e=>Number.isFinite(Date.parse(e.start))).sort((a,b)=>a.start.localeCompare(b.start))
   if (!spans.length&&!dated.length) {
@@ -182,12 +183,14 @@ export function timeline(host, stories, selected, open, jump, events, sorter){
   band.after(bands)
   const drawPins=dated.length?datePins(band,dated,open):null
   if(!drawPins)band.remove()
+  // Pin positions are fractions of the rail, so they do not change with its width.
+  const positions=new Map(dated.map(event=>{
+    const date=new Date(event.start)
+    const days=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate()
+    return [event,(month(event.start)-min+(date.getUTCDate()-.5)/days)/length]
+  }))
   function scale(width){
-    drawPins?.(event=>{
-      const date=new Date(event.start)
-      const days=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate()
-      return (month(event.start)-min+(date.getUTCDate()-.5)/days)/length
-    })
+    drawPins?.(event=>positions.get(event))
     const ticks=length===12?12:length/12
     const step=Math.max(1,Math.ceil(ticks*36/width))
     rail.style.setProperty('--year',100/ticks+'%')

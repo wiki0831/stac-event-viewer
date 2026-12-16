@@ -1,3 +1,5 @@
+import {isHexColor} from './ui/colors.js'
+
 export function resolveHref(path,base){
   if(typeof path!=='string'||!path.trim())throw Error('Missing href')
   const url=new URL(path,base)
@@ -5,10 +7,15 @@ export function resolveHref(path,base){
   return url.href
 }
 
-export async function read(url,json=true){
+async function fetchOK(url){
   const response=await fetch(url)
   if(!response.ok||response.headers.get('content-type')?.includes('text/html'))
     throw Error('Could not read '+url)
+  return response
+}
+
+export async function read(url,json=true){
+  const response=await fetchOK(url)
   return json?response.json():response.text()
 }
 
@@ -37,8 +44,7 @@ function record(doc,base){
 }
 
 async function documentAt(url){
-  const response=await fetch(url)
-  if(!response.ok)throw Error('Could not read '+url)
+  const response=await fetchOK(url)
   return record(await response.json(),response.url||url)
 }
 
@@ -75,20 +81,19 @@ export class CollectionLimitError extends Error {
 }
 
 function collectionColor(doc){
-  const valid=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)
-  if(valid(doc.color))return doc.color
+  if(isHexColor(doc.color))return doc.color
   // Accept one unambiguous metadata color without assuming a domain schema.
   const colors=new Set()
   for(const [key,value] of Object.entries(doc)){
     const color=key.endsWith(':color')?value:value?.color
-    if(valid(color))colors.add(color.toLowerCase())
+    if(isHexColor(color))colors.add(color.toLowerCase())
   }
   if(colors.size===1)return colors.values().next().value
 }
 
 export async function loadCatalog(entry){
   const root=await documentAt(resolveHref(String(entry)))
-  const stories=[],warnings=[],seen=new Set(),ids=new Set()
+  const stories=[],warnings=[],seen=new Set(),ids=new Set(),requests=new Map()
   let count=0
   async function discover(row){
     if(seen.has(row.url))return
@@ -108,12 +113,12 @@ export async function loadCatalog(entry){
       })
     }
     if(doc.type==='Catalog'||doc.type==='Collection'){
-      for await(const child of children(row,false,warnings))await discover(child)
+      for await(const child of children(row,false,warnings,requests))await discover(child)
     }
   }
   await discover(root)
   // Keep catalog order independent of the order in which bundles finish.
-  const requests=new Map(),byURL=new Map()
+  const byURL=new Map()
   for(let i=0;i<stories.length;i+=6){
     await Promise.all(stories.slice(i,i+6).map(async story=>{
       for await(const row of children(story.source,true,warnings,requests)){
@@ -148,27 +153,28 @@ export async function loadCatalog(entry){
 
 export async function storyData(story){
   const warnings=[]
-  const body=story.markdown ? await read(story.markdown.href,false) : story.source.doc.description||''
+  const text=story.markdown ? read(story.markdown.href,false) : story.source.doc.description||''
   const events=story.items,photos=story.photos.map(p=>({...p})),routes=[],targets=new Map()
-  for(const event of events){
-    const {url,assets}=event
-    targets.set(url,{event})
-    for(const asset of assets){
-      if(asset.kind==='gpx'||asset.roles?.some(r=>['track','route'].includes(r))){
-        routes.push({...asset,title:asset.title||event.title})
-      }else if(asset.kind==='geojson'){
-        try{
-          const data=await read(asset.href)
-          const features=data.features||[data]
-          if(features.length&&features.every(f=>/LineString$/.test(f.geometry?.type||f.type))){
-            routes.push({...asset,title:asset.title||event.title,data})
-          }else features.forEach((stop,i)=>{
-            const href=asset.href+(data.features?'#/features/'+i:'')
-            targets.set(href,{event,stop})
-          })
-        }catch{warnings.push(asset.href)}
-      }
-    }
-  }
+  // Fetch GeoJSON assets together, then apply them in catalog order.
+  const jobs=events.flatMap(event=>event.assets.map(asset=>{
+    const route=asset.kind==='gpx'||asset.roles?.some(r=>['track','route'].includes(r))
+    const data=!route&&asset.kind==='geojson'?read(asset.href).catch(()=>null):undefined
+    return {event,asset,route,data}
+  }))
+  const [body,...loaded]=await Promise.all([text,...jobs.map(job=>job.data)])
+  for(const event of events)targets.set(event.url,{event})
+  jobs.forEach(({event,asset,route},i)=>{
+    if(route)return routes.push({...asset,title:asset.title||event.title})
+    if(asset.kind!=='geojson')return
+    const data=loaded[i]
+    if(!data)return warnings.push(asset.href)
+    const features=data.features||[data]
+    if(features.length&&features.every(f=>/LineString$/.test(f.geometry?.type||f.type))){
+      routes.push({...asset,title:asset.title||event.title,data})
+    }else features.forEach((stop,i)=>{
+      const href=asset.href+(data.features?'#/features/'+i:'')
+      targets.set(href,{event,stop})
+    })
+  })
   return {body,events,photos,routes,targets,warnings}
 }
