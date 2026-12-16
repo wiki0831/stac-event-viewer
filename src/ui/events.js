@@ -20,7 +20,8 @@ export function eventsFor(events){
       start=start.slice(0,length)
       end=end.slice(0,length)
     }
-    return [{type:'Feature',id,geometry,properties:{title,start,end}}]
+    const isInterval=Date.parse(to)>Date.parse(from)
+    return [{type:'Feature',id,geometry,properties:{title,start,end,isInterval}}]
   })
 }
 

@@ -2,16 +2,14 @@ import {applyColor,eventColor} from './colors.js'
 
 const caption=event=>event.start.slice(0,10)+' · '+event.title
 
-export function datePins(rail,events,open){
-  const pins=document.createElement('div')
-  pins.className='bands event-pins'
+export function datePins(pins,events,open){
   const dialog=document.createElement('dialog')
   dialog.className='event-list'
   dialog.setAttribute('aria-label','Choose an event')
   dialog.innerHTML='<div><strong></strong><button aria-label="Close">×</button></div><section></section>'
   dialog.querySelector('button').onclick=()=>dialog.close()
   dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
-  rail.querySelector('.event-rows').before(pins,dialog)
+  pins.after(dialog)
 
   function choose(group){
     const list=dialog.querySelector('section')

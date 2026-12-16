@@ -8,12 +8,30 @@ let browser
 try{
   browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
   const page=await browser.newPage()
+  const timelineLayout=()=>page.locator('#timeline').evaluate(host=>
+    ['.clock span','output','.ruler','.event-pins'].map(selector=>{
+      const element=host.querySelector(selector)
+      const style=getComputedStyle(element)
+      const bounds=element.getBoundingClientRect()
+      return [style.fontSize,style.color,style.height,...(selector==='.ruler'?[bounds.right]:[])]
+    }))
   async function checkCollectionNav(){
     const [picker,mapTab,prev,overview,next]=await Promise.all(
       ['.event-picker select','#viewer-tab','#event-nav [rel=prev]','#event-nav [data-archive]','#event-nav [rel=next]'].map(selector=>
         page.locator(selector).boundingBox()))
     assert(picker.x>=0 && picker.x+picker.width<=mapTab.x)
     assert(Math.abs(picker.y-mapTab.y)<2)
+    if(page.viewportSize().width>740){
+      const baselines=await page.evaluate(()=>['#collection-title','.event-picker strong'].map(selector=>{
+        const probe=document.createElement('span')
+        probe.style.display='inline-block'
+        document.querySelector(selector).append(probe)
+        const y=probe.getBoundingClientRect().top
+        probe.remove()
+        return y
+      }))
+      assert(Math.abs(baselines[0]-baselines[1])<2,baselines.join(', '))
+    }
     assert(prev.y===overview.y && overview.y===next.y)
     assert(prev.x<overview.x && overview.x<next.x)
     const footer=await page.locator('#event-footer a').evaluateAll(links=>
@@ -54,7 +72,8 @@ try{
       geometry:{type:'Point',coordinates:[11,22]},
       assets:{cover:{href:'cover.png'},stops:{href:'stops.geojson'},route:{href:'route.geojson',roles:['track']}}
     }]},
-    '/north/stops.geojson':{type:'FeatureCollection',features:[{type:'Feature',id:'stop',properties:{title:'A stop'},
+    '/north/stops.geojson':{type:'FeatureCollection',features:[{type:'Feature',id:'stop',properties:{title:'A stop',
+        start_datetime:'2020-02-02T00:00:00Z',end_datetime:'2020-02-06T00:00:00Z'},
       geometry:{type:'Point',coordinates:[10,23]}}]},
     '/north/route.geojson':{type:'LineString',coordinates:[[11,22],[10,23]]},
     '/south/items.geojson':{type:'FeatureCollection',features:[
@@ -117,9 +136,14 @@ try{
   })
   assert.deepEqual(colors,['#3465ab','#fa8702'])
   assert.deepEqual(point,[{type:'Point',coordinates:[11,22]},{type:'Point',coordinates:[11,22]}])
+  const desktopLayout=await timelineLayout()
   await page.click('#map')
   await page.locator('.map-stories a').first().click()
   await page.waitForSelector('article')
+  assert.deepEqual(await timelineLayout(),desktopLayout)
+  const dateBox=await page.locator('.clock output').boundingBox()
+  const rulerBox=await page.locator('.ruler').boundingBox()
+  assert.equal(rulerBox.x-dateBox.x-dateBox.width,16)
   assert.equal(new URL(page.url()).searchParams.get('story'),'north')
   assert.equal(new URL(page.url()).searchParams.get('event'),'one')
   assert.equal(await page.locator('.event-picker').evaluate(el=>el.style.getPropertyValue('--event-color')),'#3465ab')
@@ -131,7 +155,13 @@ try{
   assert.equal(await page.locator('article script,.item-details,#preview-controls').count(),0)
   assert.equal(await page.locator('[data-event]').count(),2)
   assert.equal(await page.locator('.event-pins button').count(),2)
-  await page.locator('.event-pins button').last().click()
+  const interval=page.locator('.event-pins .interval-pin')
+  assert.equal(await interval.count(),1)
+  assert.equal(await page.locator('.event-pins button').first().innerText(),'◆')
+  assert.match(await page.locator('.ruler').innerText(),/Feb 2, 2020 – Feb 6, 2020/)
+  await interval.click({position:{x:51,y:15}})
+  assert.equal(await interval.getAttribute('aria-current'),'true')
+  assert.equal(await page.locator('.clock output').innerText(),'Feb 2, 2020 – Feb 6, 2020')
   await page.waitForSelector('[data-event="one#stop"][aria-current]')
   await page.locator('figure button').click()
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='First day')
@@ -164,8 +194,13 @@ try{
   await page.waitForSelector('.event-bar')
   await page.setViewportSize({width:390,height:840})
   await sort.selectOption('start')
+  const mobileLayout=await timelineLayout()
   await page.locator('.event-bar').first().click()
   await page.waitForSelector('article')
+  assert.deepEqual(await timelineLayout(),mobileLayout)
+  const pointBox=await page.locator('.event-pins button').first().boundingBox()
+  const intervalBox=await interval.boundingBox()
+  assert(pointBox.x+pointBox.width<intervalBox.x && intervalBox.width>pointBox.width)
   await hideMap.press('Enter')
   assert(await page.locator('#map').isHidden())
   assert(await page.locator('article').isVisible())

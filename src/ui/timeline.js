@@ -8,29 +8,52 @@ const label = m => new Date(Date.UTC(1970, m-1970*12, 1)).toLocaleDateString('en
   timeZone:'UTC', month:'short', year:'numeric'
 })
 
+function timelineFrame(host,{min,max,label,scrollable=false}){
+  host.innerHTML=`<div class="clock"><span>Timeline</span><output></output></div>
+    <div class="rail">
+      <div class="ruler"></div>
+      <input type="range">
+      <div class="bands event-pins"></div><i aria-hidden="true"></i>
+    </div>`
+  const rail=host.querySelector('.rail')
+  const range=rail.querySelector('input')
+  range.min=min
+  range.max=max
+  range.setAttribute('aria-label',label)
+  if(scrollable){
+    const viewport=document.createElement('div')
+    viewport.className='event-scroll'
+    rail.replaceWith(viewport)
+    viewport.append(rail)
+  }
+  function display(date,description,position){
+    output.textContent=date
+    range.setAttribute('aria-valuetext',description)
+    rail.style.setProperty('--cursor',position)
+  }
+  const output=host.querySelector('output')
+  return {rail,range,display,ruler:rail.querySelector('.ruler'),band:rail.querySelector('.event-pins')}
+}
+
 // Event order keeps stops with overlapping or approximate dates independently selectable.
 function eventTimeline(host,story,jump){
   const events=story.events
-  host.innerHTML=`<div class="clock"><span>Items</span><output></output></div>
-    <div class="event-scroll"><div class="rail">
-      <div class="ruler"></div>
-      <input type="range" aria-label="Collection item" min="0" max="${events.length-1}">
-      <div class="bands event-pins"></div><i></i>
-    </div></div>`
-  const viewport=host.querySelector('.event-scroll')
-  const rail=viewport.firstElementChild
-  const range=rail.querySelector('input')
-  const ruler=rail.querySelector('.ruler')
-  const output=host.querySelector('output')
-  rail.style.minWidth=events.length*44+'px'
+  const {rail,range,ruler,band,display}=timelineFrame(host,{
+    min:0,max:events.length-1,label:'Collection item',scrollable:true
+  })
+  const viewport=rail.parentElement
+  const hasIntervals=events.some(f=>f.properties.isInterval)
+  rail.style.minWidth=events.length*(hasIntervals?76:44)+'px'
   const positions=new Map(events.map((f,i)=>[f,(i+.5)/events.length]))
-  const band=rail.querySelector('.event-pins')
   applyColor(band,eventColor(story))
   const pins=events.map(feature=>{
     const pin=document.createElement('button')
-    pin.textContent='◆'
+    if(feature.properties.isInterval){
+      pin.className='interval-pin'
+      pin.append(document.createElement('span'))
+    }else pin.textContent='◆'
     pin.title=eventDate(feature)+' · '+feature.properties.title
-    pin.setAttribute('aria-label',pin.title)
+    pin.setAttribute('aria-label',feature.properties.isInterval?'Date range: '+pin.title:pin.title)
     pin.style.left=positions.get(feature)*100+'%'
     pin.onclick=()=>jump(feature.id)
     band.append(pin)
@@ -40,36 +63,37 @@ function eventTimeline(host,story,jump){
   function reveal(){
     const x=positions.get(current)*rail.clientWidth
     const left=viewport.scrollLeft
-    if(x<left+20 || x>left+viewport.clientWidth-20)
+    const inset=current.properties.isInterval?36:20
+    if(x<left+inset || x>left+viewport.clientWidth-inset)
       viewport.scrollLeft=x-viewport.clientWidth/2
   }
   function resize(){
     ruler.replaceChildren()
     const spacing=rail.clientWidth/events.length
-    ruler.style.setProperty('--step',spacing+'px')
+    rail.style.setProperty('--step',spacing+'px')
     let last='',right=-Infinity
     for(const feature of events){
       const date=feature.properties.start
       if(!date)continue
-      const text=date.length===4?date:label(month(date))
-      if(text===last)continue
+      const short=date.length===4?date:label(month(date))
       const tick=document.createElement('span')
-      tick.textContent=text
+      tick.textContent=feature.properties.isInterval?eventDate(feature):short
       ruler.append(tick)
+      if(tick.offsetWidth+8>spacing)tick.textContent=short
+      if(tick.textContent===last){tick.remove();continue}
       const left=Math.max(0,Math.min(rail.clientWidth-tick.offsetWidth,positions.get(feature)*rail.clientWidth-tick.offsetWidth/2))
       if(left<right+8){tick.remove();continue}
       tick.style.left=left+'px'
       right=left+tick.offsetWidth
-      last=text
+      last=tick.textContent
     }
     reveal()
   }
   range.selectEvent=feature=>{
     current=feature
     range.value=events.indexOf(feature)
-    output.textContent=eventDate(feature)
-    range.setAttribute('aria-valuetext',eventDate(feature)+' · '+feature.properties.title)
-    rail.style.setProperty('--cursor',positions.get(feature)*100+'%')
+    const date=eventDate(feature)
+    display(date,date+' · '+feature.properties.title,positions.get(feature)*100+'%')
     pins.forEach((pin,i)=>pin.setAttribute('aria-current',String(events[i]===feature)))
     reveal()
   }
@@ -116,16 +140,12 @@ export function timeline(host, stories, selected, open, jump, events, sorter){
   const max=Math.floor(Math.max(...spans.map(s=>s.to),...months)/12)*12+11
   const length=max-min+1
   const percent = n => (n-min)*100/length+'%'
-  host.innerHTML = `<div class="clock"><span>Timeline</span><output></output></div>
-    <div class="rail"><div class="ruler"></div>
-    <input type="range" aria-label="Timeline month" min="${min}" max="${max}">
-    <div class="bands event-rows"></div><i></i></div>`
-  const rail = host.querySelector('.rail')
-  const range = host.querySelector('input')
-  const output = host.querySelector('output')
-  const ruler = host.querySelector('.ruler')
-  const bands = host.querySelector('.bands')
-  const drawPins=dated.length?datePins(rail,dated,open):null
+  const {rail,range,ruler,band,display}=timelineFrame(host,{min,max,label:'Timeline month'})
+  const bands=document.createElement('div')
+  bands.className='bands event-rows'
+  band.after(bands)
+  const drawPins=dated.length?datePins(band,dated,open):null
+  if(!drawPins)band.remove()
   function scale(){
     drawPins?.(event=>{
       const date=new Date(event.start)
@@ -180,9 +200,8 @@ export function timeline(host, stories, selected, open, jump, events, sorter){
   const active = () => spans.filter(s => s.from<=+range.value && s.to>=+range.value)
   function update() {
     const current = +range.value
-    output.textContent = label(current)
-    range.setAttribute('aria-valuetext', [label(current), ...active().map(s=>s.d.title)].join(', '))
-    rail.style.setProperty('--cursor',percent(current+0.5))
+    const date=label(current)
+    display(date,[date,...active().map(s=>s.d.title)].join(', '),percent(current+0.5))
     activeHighlight()
   }
   function activeHighlight(){
