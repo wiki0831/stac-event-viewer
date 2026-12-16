@@ -22,15 +22,12 @@ try{
     assert(picker.x>=0 && picker.x+picker.width<=mapTab.x)
     assert(Math.abs(picker.y-mapTab.y)<2)
     if(page.viewportSize().width>740){
-      const baselines=await page.evaluate(()=>['#collection-title','.event-picker strong'].map(selector=>{
-        const probe=document.createElement('span')
-        probe.style.display='inline-block'
-        document.querySelector(selector).append(probe)
-        const y=probe.getBoundingClientRect().top
-        probe.remove()
-        return y
-      }))
-      assert(Math.abs(baselines[0]-baselines[1])<2,baselines.join(', '))
+      const bottoms=await page.evaluate(async()=>{
+        await document.fonts.ready
+        return ['#collection-title','.event-picker','#tabs'].map(selector=>
+          document.querySelector(selector).getBoundingClientRect().bottom)
+      })
+      assert(Math.max(...bottoms)-Math.min(...bottoms)<1,bottoms.join(', '))
     }
     assert(prev.y===overview.y && overview.y===next.y)
     assert(prev.x<overview.x && overview.x<next.x)

@@ -25,8 +25,8 @@ body{overflow-anchor:none}
 
 header .wrap{padding:18px 0;justify-content:space-between;gap:24px}
 @media(min-width:741px){
-  header .wrap{align-items:baseline}
-  #collection-title{flex-shrink:0;max-width:55%}
+  header .wrap,.browse-controls{align-items:flex-end}
+  #collection-title{flex-shrink:0;max-width:55%;text-box:trim-end cap alphabetic}
 }
 #content{padding:28px 0 90px}
 #detail:not(:empty),#results:has(article){max-width:700px;margin:auto}
