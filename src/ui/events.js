@@ -1,16 +1,16 @@
 const date=s=>s?new Date(s.slice(0,10)).toLocaleDateString('en-US',{year:'numeric',month:s.length>4?'short':undefined,day:s.length===10?'numeric':undefined,timeZone:'UTC'}):''
-export function period({start,end,moments}){
+export function period({start,end,events}){
   if(!start)return 'Dates pending'
-  // Preserve the precision of a matching moment when coverage spans a full month.
-  const first=moments?.[0]?.properties,last=moments?.at(-1)?.properties
+  // Preserve the precision of a matching event when coverage spans a full month.
+  const first=events?.[0]?.properties,last=events?.at(-1)?.properties
   const label=(day,partial)=>date(partial && day?.startsWith(partial)?partial:day)
   const from=label(start,first?.start),to=label(end,last?.end||last?.start)
   if(end===null)return from+' – Present'
   return to && to!==from?from+' – '+to:from
 }
 
-export function momentsFor(moments){
-  return moments.flatMap(({id,title,geometry=null,...time})=>{
+export function eventsFor(events){
+  return events.flatMap(({id,title,geometry=null,...time})=>{
     const from=time.start_datetime||time.datetime,to=time.end_datetime||time.datetime
     if(!(Date.parse(from)<=Date.parse(to)))return [{type:'Feature',id,geometry,properties:{title}}]
     let start=from.slice(0,10),end=to.slice(0,10)
@@ -24,7 +24,7 @@ export function momentsFor(moments){
   })
 }
 
-export function momentDate({properties:p}){
+export function eventDate({properties:p}){
   if(!p.start)return 'Undated'
   const start=date(p.start),end=date(p.end)
   if(end!==start && p.start.length===7 && p.end.length===7 &&
@@ -38,8 +38,8 @@ export function scrollToPassage(element){
 }
 
 // Keep reading order independent of event chronology.
-export function reader(article,moments,activate){
-  const anchors=Array.from(article.querySelectorAll('[data-moment]'))
+export function reader(article,events,activate){
+  const anchors=Array.from(article.querySelectorAll('[data-event]'))
   let current, jumpY, target
   // Lazy photos above a deep link can expand after the initial scroll.
   // Keep the target aligned only while the reader stays at that scroll position.
@@ -57,11 +57,11 @@ export function reader(article,moments,activate){
     current?.removeAttribute('aria-current')
     current=anchor
     current.setAttribute('aria-current','true')
-    const feature=moments.find(f=>f.id===anchor.dataset.moment)
+    const feature=events.find(f=>f.id===anchor.dataset.event)
     activate(feature,explicit)
   }
   function jump(id){
-    const anchor=anchors.find(a=>a.dataset.moment===id)
+    const anchor=anchors.find(a=>a.dataset.event===id)
     if(!anchor)return
     select(anchor,true)
     align(anchor)
@@ -74,6 +74,7 @@ export function reader(article,moments,activate){
     photo.tabIndex=-1
     photo.focus({preventScroll:true})
     align(photo)
+    return true
   }
   function align(element){
     target=element

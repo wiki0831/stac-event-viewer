@@ -1,6 +1,7 @@
+import {timelineSort} from './ui/timeline-sort.js'
 import {catalogURL,setupNavigation,currentStory,storyLink,updateNavigation} from './ui/navigation.js'
 import {markerColors} from './ui/colors.js'
-import {period,momentDate,reader,scrollToPassage} from './ui/events.js'
+import {period,eventDate,reader,scrollToPassage} from './ui/events.js'
 import {timeline} from './ui/timeline.js'
 import {loadCatalog,read,resolveHref,CollectionLimitError} from './stac.js'
 import {icon} from './ui/icons.js'
@@ -15,7 +16,7 @@ let reading, dial
 const $=s=>document.querySelector(s)
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const panel=$('#panel'),results=$('#results')
-let stories=[],selected,observer,map,version=0,problem=''
+let stories=[],events=[],selected,observer,map,version=0,problem=''
 const timelineRows=()=>$('#timeline .event-rows')||$('#timeline')
 let archiveScroll=0
 // Keep page scrolling over the pinned map. Trackpad pinches arrive as Ctrl+wheel.
@@ -32,20 +33,22 @@ function showCollection(collection){
  $('meta[name="description"]').content=description
 }
 
-let gallery,requestId=0
+let gallery,sorter,requestId=0
 const cache=new Map()
 async function load(){
  $('#results').textContent='Loading stories…'
  const catalog=await loadCatalog(catalogURL())
  stories=catalog.stories
+ sorter=timelineSort(stories,()=>gallery.updateLinks())
+ events=catalog.events
  showCollection(catalog.root)
  $('#collection-title').title=catalog.root.description||''
- if(catalog.warnings.length)problem='Some collections could not be loaded.'
+ if(catalog.warnings.length)problem='Some catalog resources could not be loaded.'
  gallery=setupGallery(stories,render)
 }
 const routes=d=>d.blocks.filter(b=>b.kind==='route')
 function locations(d){
- const mapped=d.moments.filter(f=>f.geometry)
+ const mapped=d.events.filter(f=>f.geometry)
  return mapped.length?mapped:d.geometry?[d]:[]
 }
 export {map}
@@ -60,45 +63,47 @@ async function init(){
    tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
    attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
  },
- moments:{type:'geojson',data:empty},tracks:{type:'geojson',data:empty}},layers:[
+ events:{type:'geojson',data:empty},tracks:{type:'geojson',data:empty}},layers:[
  {id:'paper',type:'background',paint:{'background-color':'#e6e4dc'}},
  {id:'tiles',type:'raster',source:'tiles',paint:{'raster-saturation':-0.57,'raster-contrast':-0.06}},
  {id:'line',type:'line',source:'tracks',filter:['==','$type','LineString'],paint:{'line-width':5,'line-color':'#dc542c'}},
- {id:'moment-area',source:'moments',type:'fill',filter:['==','$type','Polygon'],paint:{'fill-color':'#b9441e','fill-opacity':0.2}},
- {id:'moment-line',source:'moments',type:'line',filter:['!=','$type','Point'],paint:{'line-width':4,'line-color':'#a33b1d'}},
- {id:'moment-point',source:'moments',type:'circle',filter:['==','$type','Point'],paint:{
+ {id:'event-area',source:'events',type:'fill',filter:['==','$type','Polygon'],paint:{'fill-color':'#b9441e','fill-opacity':0.2}},
+ {id:'event-line',source:'events',type:'line',filter:['!=','$type','Point'],paint:{'line-width':4,'line-color':'#a33b1d'}},
+ {id:'event-point',source:'events',type:'circle',filter:['==','$type','Point'],paint:{
    'circle-color':['get','color'],
    'circle-stroke-color':['get','outline'],'circle-stroke-width':3,
    'circle-radius':9}},
  {id:'points',type:'circle',source:'tracks',filter:['==','$type','Point'],paint:{'circle-radius':7,'circle-color':'#dc542c'}},
  // The fill is the center dot. The stroke supplies the event color.
- {id:'active-stop',source:'moments',type:'circle',filter:['==','moment',''],paint:{
+ {id:'active-event',source:'events',type:'circle',filter:['==','event',''],paint:{
    'circle-radius':5,'circle-color':['get','outline'],
    'circle-stroke-width':11,'circle-stroke-color':['get','color']}}
  ]}})
+ Marker=lib.Marker
  map.addControl(new lib.NavigationControl({showCompass:false}))
  map.on('idle',()=>{
    $('#map').dataset.zoom=String(map.getZoom())
-   $('#map').dataset.visibleEvents=String(map.queryRenderedFeatures({layers:['moment-point','moment-line','moment-area']}).length)
+   $('#map').dataset.visibleEvents=String(map.queryRenderedFeatures({layers:['event-point','event-line','event-area']}).length)
  })
  map.on('movestart',()=>delete $('#map').dataset.visibleEvents)
  map.on('click',e=>{
-   const hits=map.queryRenderedFeatures(e.point,{layers:['moment-point','moment-line','moment-area']})
+   const hits=map.queryRenderedFeatures(e.point,{layers:['event-point','event-line','event-area']})
    const [hit]=hits
    if(!hit)return
    if(!selected){
      const ids=new Set(hits.map(f=>f.properties.event))
-     const choices=stories.filter(s=>ids.has(s.id))
-     if(choices.length===1)visit(storyLink(choices[0]))
+     const choices=events.filter(event=>ids.has(event.url)).flatMap(event=>
+       event.stories.map(story=>({story,event})))
+     if(choices.length===1)visit(storyLink(choices[0].story,choices[0].event))
      else if(choices.length){
        storyPopup?.remove()
        const links=document.createElement('nav')
        links.className='map-stories'
-       links.setAttribute('aria-label','Stories at this location')
-       for(const story of choices){
+       links.setAttribute('aria-label','Events at this location')
+       for(const {story,event} of choices){
          const link=document.createElement('a')
-         link.textContent=story.title
-         link.href=storyLink(story)
+         link.textContent=event.title+' · '+story.title
+         link.href=storyLink(story,event)
          link.onclick=e=>{
            if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
            e.preventDefault()
@@ -110,14 +115,15 @@ async function init(){
      }
      return
    }
-   const active=$('[data-moment][aria-current]')?.dataset.moment
-   const target=hits.find(f=>f.properties.moment!==active)||hit
-   reading?.jump(target.properties.moment)
+   const active=$('[data-event][aria-current]')?.dataset.event
+   const target=hits.find(f=>f.properties.event!==active)||hit
+   reading?.jump(target.properties.event)
  })
  map.on('movestart',e=>{if(e.originalEvent)$('#follow').checked=false})
  await new Promise(resolve=>map.once('style.load',resolve))
 }
-let ready,storyPopup
+let ready,storyPopup,Marker
+const counts=[]
 function draw(data,focus=true){
  map.getSource('tracks').setData(data)
  if(focus)fit(data)
@@ -133,10 +139,10 @@ function bounds(data){
  visit(data)
  return box
 }
-function mapFeatures(event){
- return locations(event).map(location=>({
+function mapFeatures(story){
+ return locations(story).map(location=>({
    type:'Feature',geometry:location.geometry,
-   properties:{...markerColors(event),event:event.id,moment:location===event?undefined:location.id}
+   properties:{...markerColors(story),event:location===story?undefined:location.id}
  }))
 }
 function fit(data){
@@ -162,18 +168,41 @@ function fit(data){
 }
 function overview(){
  if(!map?.getSource('tracks')||selected)return
- map.setFilter('active-stop',['==','moment',''])
- const features=stories.flatMap(mapFeatures)
- map.getSource('moments').setData({...empty,features})
+ map.setFilter('active-event',['==','event',''])
+ const features=[],places=new Map()
+ for(const event of events){
+   const geometry=event.geometry
+   if(!geometry)continue
+   const properties={...markerColors(event.stories[0]),event:event.url}
+   const points=geometry.type==='MultiPoint'?geometry.coordinates:
+     geometry.type==='Point'?[geometry.coordinates]:[]
+   if(!points.length)features.push({type:'Feature',geometry,properties})
+   for(const coordinates of points){
+     const key=coordinates.slice(0,2).join(',')
+     if(!places.has(key))places.set(key,{coordinates,urls:new Set()})
+     const {urls}=places.get(key)
+     if(urls.has(event.url))continue
+     urls.add(event.url)
+     features.push({type:'Feature',geometry:{type:'Point',coordinates},properties})
+   }
+ }
+ for(const {coordinates,urls} of places.values()){
+   if(urls.size<2)continue
+   const element=document.createElement('span')
+   element.className='event-count'
+   element.textContent=urls.size
+   counts.push(new Marker({element}).setLngLat(coordinates).addTo(map))
+ }
+ map.getSource('events').setData({...empty,features})
  draw(empty,false)
  if(features.length)fit({...empty,features})
  $('#status').textContent=features.length?'':'No mapped stories'
 }
-function showMoment(feature,explicit){
- dial?.selectMoment(feature)
- if(!map?.getSource('moments'))return
+function showEvent(feature,explicit){
+ dial?.selectEvent(feature)
+ if(!map?.getSource('events'))return
  const p=feature.properties
- map.setFilter('active-stop',['==','moment',feature.id])
+ map.setFilter('active-event',['==','event',feature.id])
  $('#status').textContent=feature.geometry?p.title:''
  cancelAnimationFrame(pendingFit)
  if(!feature.geometry || (!explicit && !$('#follow').checked))return
@@ -209,12 +238,12 @@ function renderStory(d,token){
  article.append(part)
  continue
  }
- if(kind==='moment'){
-   const feature=d.moments?.find(f=>f.id===key)
+ if(kind==='event'){
+   const feature=d.events?.find(f=>f.id===key)
    if(feature){
      const tag=document.createElement('div')
-     tag.dataset.moment=key
-     tag.textContent=momentDate(feature)+' · '+feature.properties.title
+     tag.dataset.event=key
+     tag.textContent=eventDate(feature)+' · '+feature.properties.title
      article.append(tag)
    }
    continue
@@ -259,7 +288,7 @@ function renderStory(d,token){
          h.tabIndex=-1
          h.focus({preventScroll:true})
          const marker=h.parentElement.previousElementSibling
-         if(!h.previousElementSibling && marker?.dataset.moment)reading.jump(marker.dataset.moment)
+         if(!h.previousElementSibling && marker?.dataset.event)reading.jump(marker.dataset.event)
          else scrollToPassage(h)
        }
        entry.append(button)
@@ -269,7 +298,7 @@ function renderStory(d,token){
    }else index.append(time)
    article.prepend(index)
  }
- reading=reader(article,d.moments,showMoment)
+ reading=reader(article,d.events,showEvent)
  article.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.replaceWith('Image unavailable')},true)
  let latest
  async function focusRoute(btn,manual=false){
@@ -291,7 +320,7 @@ function renderStory(d,token){
  article.querySelectorAll('figure button').forEach(b=>observer.observe(b))
 }
 function showTimeline(){
- dial=timeline($('#timeline'),stories,selected,story=>visit(storyLink(story)),id=>reading?.jump(id))
+ dial=timeline($('#timeline'),stories,selected,(story,event)=>visit(storyLink(story,event)),id=>reading?.jump(id),events,sorter)
  if(!selected)timelineRows().scrollTop=archiveScroll
 }
 let lastScroll=0
@@ -310,6 +339,7 @@ window.addEventListener('scroll',updatePanel,{passive:true})
 async function render(jumpToStory=false){
  storyPopup?.remove()
  const request=++requestId
+ sorter.apply(new URLSearchParams(location.search).get('sortby'))
  const story=currentStory(stories)
  let d
  $('#warnings').textContent=problem
@@ -346,14 +376,14 @@ async function render(jumpToStory=false){
  updateNavigation($('#event-nav'),$('#event-footer'),stories,d)
  $('#detail').innerHTML=d?`<h2>${esc(d.title)}</h2><span class="dates">${icon('date')}${esc(period(d))}</span>`:''
  const stops=d?locations(d).map(f=>f.geometry):[]
- $('#all-stops').hidden=!stops.length||!d?.moments.length
+ $('#all-stops').hidden=!stops.length||!d?.events.length
  $('#all-stops').onclick=()=>{
    if(!map)return
    $('#follow').checked=false
    fit(stops.length===1?stops[0]:{type:'GeometryCollection',geometries:stops})
    $('#status').textContent='All locations'
  }
- $('#follow').parentElement.hidden=!d||(!routes(d).length&&!d.moments?.some(f=>f.geometry))
+ $('#follow').parentElement.hidden=!d||(!routes(d).length&&!d.events?.some(f=>f.geometry))
  $('#follow').checked=true
  $('#status').textContent=''
  window.scrollTo(0,0)
@@ -364,23 +394,24 @@ async function render(jumpToStory=false){
    renderStory(d,token)
    const params=new URLSearchParams(location.search)
    const photo=params.get('photo')
-   const moment=params.get('moment')
-   if(photo)reading.jumpPhoto(photo)
-   else if(moment)reading?.jump(moment)
+   const eventId=d.passages.get(params.get('event'))
+   const found=photo&&reading.jumpPhoto(photo)
+   if(!found&&eventId)reading.jump(eventId)
  }else results.textContent=stories.length?'':'No Markdown stories found.'
  try{
    await ready
    if(token!==version)return
+   for(const marker of counts.splice(0))marker.remove()
    map.resize()
    if(d){
      const features=mapFeatures(d)
-     map.getSource('moments').setData({...empty,features})
+     map.getSource('events').setData({...empty,features})
      draw(empty,false)
      $('#status').textContent=d.geometry||features.length?'':'Location pending'
      if(stops.length)fit(stops.length===1?stops[0]:{...empty,features})
      reading?.track()
-     const current=d.moments?.find(f=>f.id===$('[data-moment][aria-current]')?.dataset.moment)
-     if(current)showMoment(current,false)
+     const current=d.events?.find(f=>f.id===$('[data-event][aria-current]')?.dataset.event)
+     if(current)showEvent(current,false)
    }else overview()
  }catch(e){console.error(e);$('#status').textContent='Map unavailable'}
 }

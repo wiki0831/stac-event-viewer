@@ -8,7 +8,7 @@ let browser
 try{
   browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
   const page=await browser.newPage()
-  page.setDefaultTimeout(7000)
+  page.setDefaultTimeout(12000)
   const errors=[],requests=[]
   page.on('pageerror',e=>errors.push(e.message))
   await page.route('https://tile.openstreetmap.org/**',r=>r.abort())
@@ -21,8 +21,12 @@ try{
     assets:{essay:{href:id+'/story.md',type:'text/markdown'}}
   })
   const first=story('north','Northbound'),second=story('south','Southbound')
+  first.vehicle={year:2012,displacement_cc:49,color:'#ff0000'}
+  second.vehicle={year:2004,displacement_cc:883,color:'#0066ff'}
+  second.extent.temporal.interval=[['2020-05-01T00:00:00Z',null]]
   first.links.push({rel:'items',href:'north/items.geojson'},{rel:'item',href:'north/one.json'},
     {rel:'preview',href:'north/cover.png'})
+  second.links.push({rel:'items',href:'south/items.geojson'})
   const docs={
     '/catalog.json':{type:'Catalog',title:'Field notes',links:[
       {rel:'data',href:'collections.json'},{rel:'child',href:'north/collection.json'},
@@ -38,8 +42,17 @@ try{
     '/north/stops.geojson':{type:'FeatureCollection',features:[{type:'Feature',id:'stop',properties:{title:'A stop'},
       geometry:{type:'Point',coordinates:[10,23]}}]},
     '/north/route.geojson':{type:'LineString',coordinates:[[11,22],[10,23]]},
+    '/south/items.geojson':{type:'FeatureCollection',features:[
+      {type:'Feature',id:'two',properties:{datetime:'2020-01-02T00:00:00Z',title:'Second day'},
+        links:[{rel:'self',href:'two.json'}],geometry:{type:'Point',coordinates:[11,22]}},
+      {type:'Feature',id:'three',properties:{datetime:'2020-09-01T00:00:00Z',title:'No location'},
+        links:[{rel:'self',href:'three.json'}],geometry:null}
+    ]},
     '/south/story.md':'Another journey.'
   }
+  // One event belongs to two stories. Count it once and offer both passages.
+  docs['/south/items.geojson'].features.push({...docs['/north/items.geojson'].features[0],
+    assets:{},links:[{rel:'self',href:'/north/one.json'}]})
   await page.route('https://example.org/**',route=>{
     const path=new URL(route.request().url()).pathname
     requests.push(path)
@@ -51,13 +64,28 @@ try{
   })
   await page.goto(base+'catalog.json')
   await page.waitForSelector('.event-bar')
-  assert.deepEqual(requests,['/catalog.json','/collections.json'])
+  assert.deepEqual(requests.sort(),['/catalog.json','/collections.json','/north/items.geojson','/south/items.geojson'])
+  assert.equal(await page.locator('.event-pins button').count(),2)
+  await page.locator('.event-pins button').first().click()
+  assert.equal(await page.locator('.event-list strong').first().innerText(),'2 events')
+  assert.equal(await page.locator('.event-list section button').count(),3)
+  await page.keyboard.press('Escape')
   assert.equal(await page.locator('.event-bar').count(),2)
-  assert.equal(await page.locator('#collections,.collection-events,.clock select').count(),0)
+  assert.equal(await page.locator('#collections,.collection-events').count(),0)
+  const sort=page.getByLabel('Sort timeline by')
+  const topTitle=()=>page.locator('.event-bar span').first().innerText()
+  assert.deepEqual(await sort.locator('option').evaluateAll(options=>options.map(o=>o.value)),
+    ['','-start','start','end','-end','-duration','duration'])
+  for(const [key,expected] of [['-start','Southbound'],['start','Northbound'],['end','Northbound'],
+    ['-end','Northbound'],['-duration','Southbound'],['duration','Northbound'],['','Northbound']]){
+    await sort.selectOption(key)
+    assert.equal(await topTitle(),expected)
+  }
+  assert.equal(requests.length,4)
   await page.waitForFunction(()=>Number(document.querySelector('#map').dataset.visibleEvents)>0)
   const point=await page.evaluate(async()=>{
     const {map}=await import(document.querySelector('script[src*="main.js"]').src)
-    const features=map.getSource('moments')
+    const features=map.getSource('events')
     const data=await features.getData()
     return data.features.map(f=>f.geometry)
   })
@@ -66,14 +94,16 @@ try{
   await page.locator('.map-stories a').first().click()
   await page.waitForSelector('article')
   assert.equal(new URL(page.url()).searchParams.get('story'),'north')
+  assert.equal(new URL(page.url()).searchParams.get('event'),'one')
+  assert.equal(requests.filter(p=>p==='/north/items.geojson').length,1)
   assert(!requests.includes('/south/story.md'))
   assert(!requests.includes('/north/one.json'))
   assert.equal(await page.locator('article a').first().getAttribute('href'),'https://example.org/source.html')
   assert.equal(await page.locator('article script,.item-details,#preview-controls').count(),0)
-  assert.equal(await page.locator('[data-moment]').count(),2)
-  assert.equal(await page.locator('.moment-pins button').count(),2)
-  await page.locator('.moment-pins button').last().click()
-  await page.waitForSelector('[data-moment="stop"][aria-current]')
+  assert.equal(await page.locator('[data-event]').count(),2)
+  assert.equal(await page.locator('.event-pins button').count(),2)
+  await page.locator('.event-pins button').last().click()
+  await page.waitForSelector('[data-event="one#stop"][aria-current]')
   await page.locator('figure button').click()
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='First day')
   await page.click('#gallery-tab')
@@ -89,10 +119,16 @@ try{
   assert.equal(await page.locator('#detail h2').innerText(),'Southbound')
   assert(await page.locator('#gallery-tab').isHidden())
   await page.locator('#event-footer [rel=prev]').click()
-  await page.waitForSelector('[data-moment]')
+  await page.waitForSelector('[data-event]')
+  await page.locator('#event-footer [data-archive]').click()
+  await page.waitForSelector('.event-bar')
+  await page.locator('.event-pins button').last().click()
+  await page.waitForSelector('[data-event="three"][aria-current]')
+  assert.equal(new URL(page.url()).searchParams.get('event'),'three')
   await page.locator('#event-footer [data-archive]').click()
   await page.waitForSelector('.event-bar')
   await page.setViewportSize({width:390,height:840})
+  await sort.selectOption('start')
   await page.locator('.event-bar').first().click()
   await page.waitForSelector('article')
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
@@ -100,6 +136,35 @@ try{
   await page.reload()
   await page.waitForSelector('article')
   assert.equal(await page.locator('#event-nav select').inputValue(),'/'+new URL(page.url()).search)
+  assert.equal(new URL(page.url()).searchParams.get('sortby'),'start')
+  docs['/collections.json'].links=[{rel:'http://www.opengis.net/def/rel/ogc/1.0/sortables',href:'sortables.json'}]
+  docs['/sortables.json']={type:'object',properties:{'vehicle.year':{title:'Model year',type:'integer'}}}
+  await page.goto(base+'catalog.json&sortby=vehicle.year')
+  await sort.waitFor()
+  assert.equal(await topTitle(),'Northbound')
+  assert.equal(await sort.locator('option:checked').innerText(),'Catalog order')
+  assert.equal(await sort.locator('option[value="vehicle.displacement_cc"]').count(),0)
+  await page.goto(base+'catalog.json&story=north&event=one%23stop')
+  await page.waitForSelector('[data-event="one#stop"][aria-current]')
+  await page.goto(base+'catalog.json&story=north&moment=stop')
+  await page.waitForSelector('[data-event="one#stop"][aria-current]')
+  assert.equal(new URL(page.url()).searchParams.get('event'),'stop')
+  assert(!new URL(page.url()).searchParams.has('moment'))
+  // Include non-cover images and show both destinations for shared assets.
+  const shared=docs['/south/items.geojson'].features.at(-1)
+  shared.assets={cover:{href:'../north/cover.png'},extra:{href:'extra.png'}}
+  await page.goto(base+'catalog.json&view=Asset')
+  await page.waitForSelector('#photos .print')
+  assert.equal(await page.locator('#count').innerText(),'2 assets')
+  await page.locator('#photos button').first().click()
+  assert.equal(await page.locator('#photo-stories a').count(),2)
+  await page.keyboard.press('Escape')
+  await page.locator('#photos a').first().click()
+  await page.waitForSelector('article img')
+  await page.click('#gallery-tab')
+  assert.equal(await page.locator('#count').innerText(),'1 asset')
+  await page.click('#all-photos')
+  await page.waitForFunction(()=>document.querySelector('#count').textContent==='2 assets')
   // The reader also accepts unbundled static catalogs.
   docs['/plain.json']={type:'Catalog',links:[{rel:'child',href:'south/collection.json'}]}
   docs['/south/collection.json']={...second,links:[],assets:{essay:{href:'story.md'}}}

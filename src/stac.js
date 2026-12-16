@@ -42,14 +42,15 @@ async function documentAt(url){
   return record(await response.json(),response.url||url)
 }
 
-async function* children(parent,items,warnings){
+async function* children(parent,items,warnings,requests=new Map()){
   const links=parent.links.filter(l=>l.rel===(items?'item':'child'))
   const bundle=parent.links.find(l=>l.rel===(items?'items':'data')&&
     new URL(l.href).pathname.endsWith(items?'/items.geojson':'/collections.json'))
   const records=new Map()
   if(bundle){
     try{
-      const data=await read(bundle.href)
+      if(!requests.has(bundle.href))requests.set(bundle.href,read(bundle.href))
+      const data=await requests.get(bundle.href)
       for(const doc of (items?data.features:data.collections)){
         if(doc.type!==(items?'Feature':'Collection'))continue
         const row=record(doc,bundle.href)
@@ -62,18 +63,11 @@ async function* children(parent,items,warnings){
   for(let i=0;i<urls.length;i+=8){
     const rows=await Promise.all(urls.slice(i,i+8).map(async url=>{
       if(records.has(url))return records.get(url)
-      try{return await documentAt(url)}catch{warnings.push(url)}
+      if(!requests.has(url))requests.set(url,documentAt(url))
+      try{return await requests.get(url)}catch{warnings.push(url)}
     }))
     for(const row of rows)if(row)yield row
   }
-}
-
-function marker(box){
-  if(!box)return
-  const [west,south]=box,[east,north]=box.slice(box.length/2)
-  if(![west,south,east,north].every(Number.isFinite))return
-  const center=(west+east+(east<west?360:0))/2
-  return {type:'Point',coordinates:[center>180?center-360:center,(south+north)/2]}
 }
 
 export class CollectionLimitError extends Error {
@@ -99,7 +93,7 @@ export async function loadCatalog(entry){
         stories.push({
           id,title:doc.title||markdown.title||doc.id,url,source:row,markdown,preview,
           start:from?.slice(0,10),end:to===null ? null : to?.slice(0,10),color:doc.vehicle?.color,
-          geometry:marker(doc.extent?.spatial?.bbox?.[0]),moments:[]
+          items:[],events:[]
         })
       }
     }
@@ -108,31 +102,48 @@ export async function loadCatalog(entry){
     }
   }
   await discover(root)
-  return {root:root.doc,stories,warnings}
+  // Keep catalog order independent of the order in which bundles finish.
+  const requests=new Map(),byURL=new Map()
+  for(let i=0;i<stories.length;i+=6){
+    await Promise.all(stories.slice(i,i+6).map(async story=>{
+      for await(const row of children(story.source,true,warnings,requests)){
+        if(row.doc.type!=='Feature')continue
+        const {doc,url,assets}=row
+        const p=doc.properties||{}
+        story.items.push({id:String(doc.id),url,assets,title:p.title||doc.id,geometry:doc.geometry,
+          start:p.datetime||p.start_datetime,end:p.datetime||p.end_datetime||p.start_datetime})
+      }
+    }))
+  }
+  for(const story of stories)for(const event of story.items){
+    if(!byURL.has(event.url))byURL.set(event.url,{...event,stories:[]})
+    byURL.get(event.url).stories.push(story)
+  }
+  // Index published images from metadata without fetching photos or Markdown.
+  for(const story of stories){
+    const images=new Map()
+    function add(asset,event){
+      if(!images.has(asset.href))images.set(asset.href,{...asset,id:asset.href,caption:asset.description,event})
+    }
+    for(const item of story.items)for(const asset of item.assets){
+      if(asset.kind==='image')add(asset,item)
+    }
+    for(const asset of story.source.assets)if(asset.kind==='image')add(asset)
+    if(story.preview)add(story.preview)
+    story.photos=[...images.values()].sort((a,b)=>
+      Number(b.href===story.preview?.href)-Number(a.href===story.preview?.href))
+  }
+  return {root:root.doc,stories,events:[...byURL.values()],warnings}
 }
 
 export async function storyData(story){
   const warnings=[]
-  async function itemRecords(){
-    const rows=[]
-    for await(const row of children(story.source,true,warnings))rows.push(row)
-    return rows
-  }
-  const [body,rows]=await Promise.all([read(story.markdown.href,false),itemRecords()])
-  const events=[],photos=[],routes=[],targets=new Map()
-  function addImage(asset){
-    photos.push({...asset,id:asset.href,caption:asset.description})
-  }
-  for(const asset of story.source.assets)if(asset.kind==='image')addImage(asset)
-  for(const {doc,url,assets} of rows){
-    if(doc.type!=='Feature')continue
-    const p=doc.properties||{}
-    const event={id:doc.id,url,title:p.title||doc.id,geometry:doc.geometry,
-      start:p.datetime||p.start_datetime,end:p.datetime||p.end_datetime||p.start_datetime}
-    events.push(event)
+  const body=await read(story.markdown.href,false)
+  const events=story.items,photos=story.photos.map(p=>({...p})),routes=[],targets=new Map()
+  for(const event of events){
+    const {url,assets}=event
     targets.set(url,{event})
     for(const asset of assets){
-      if(asset.kind==='image')addImage(asset)
       if(asset.kind==='gpx'||asset.roles?.some(r=>['track','route'].includes(r))){
         routes.push({...asset,title:asset.title||event.title})
       }else if(asset.kind==='geojson'){

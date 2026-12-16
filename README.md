@@ -25,20 +25,29 @@ Serve the catalog over HTTP(S). For a separate host such as R2, allow cross-orig
 
 ## Read a story
 
-- Select a timeline row or map marker to open a story. Markers represent the centers of collection bounds. Shared locations offer a choice of stories.
-- Use the moment timeline to jump to a passage. **Follow** moves the map as you read. **All stops** fits the mapped locations in view.
-- **Previous** and **Next** follow catalog order. **Overview** returns to the story list.
-- The **Asset** tab shows available covers in the overview and photos in the open story. Select an inline photo to return to its passage. The tab is hidden when there are no images.
+- Select a duration bar to start a story. Select a diamond or map dot to jump to an event. Numbered timeline groups open a list of nearby dates.
+- The map uses event geometry, including each point of a trip. Shared coordinates show a count. Events without locations still appear on the timeline if dated.
+- Use the event timeline to jump to a passage. **Follow** moves the map as you read. **All stops** fits the mapped locations in view.
+- **Previous** and **Next** follow the selected sort order. **Overview** returns to the story list.
+- The **Asset** tab shows all published story photos in the overview, with shared images listed once. In a story, use **All photos** to switch from that story’s photos to the full archive. Select an inline photo to return to its passage. The tab is hidden when there are no images.
 
-Link to a story with `?catalog=…&story=bike-01`, where `bike-01` is the Collection ID. Add `&moment=…` to open a specific stop.
+Link to a story with `?catalog=…&story=bike-01`, where `bike-01` is the Collection ID. Use `&event=bike-01-purchase` for an Item or `&event=bike-16-skyway%23tail` for a specific event within a trip. The encoded `%23` represents the `#` in the source event ID.
+
+## Sort stories
+
+The timeline starts in catalog order. The dropdown sorts the story rows, gallery photos and story navigation. Event diamonds stay chronological. Date sorts use the first temporal interval, with missing dates last. Duration counts days through today for open intervals.
+
+Use `&sortby=-start` for newest first, `&sortby=end` for earliest end, or `&sortby=-duration` for longest first. Omit `sortby` for catalog order. Sorting runs in the browser without additional requests.
 
 ## Catalog layout
 
 The viewer follows Catalog `child` links and supports up to 50 Collections, including nested ones. It lists Collections with a Markdown asset, using the first such asset as the story. The Collection title, temporal interval, spatial bounds and optional `vehicle.color` supply the overview. Missing dates and locations are allowed.
 
-A Catalog can link to `collections.json` with `rel="data"`. A complete bundle lets the overview load with just the catalog and the bundle. A Collection can link to `items.geojson` with `rel="items"`. Bundled records use a `self` link, and their relative URLs resolve against the bundle. Individual Collection and Item documents are the fallback.
+A Catalog can link to `collections.json` with `rel="data"`. A Collection can link to `items.geojson` with `rel="items"`. Bundled records use a `self` link, and their relative URLs resolve against the bundle. Individual Collection and Item documents are the fallback.
 
-Opening a story loads its Markdown, Items and GeoJSON annotations. Successful stories stay cached for the page session. The reader sanitizes Markdown and resolves its links relative to the Markdown file. Put a link on its own line to anchor a moment to an Item or GeoJSON feature.
+The overview loads all story Item bundles. For 24 stories with complete bundles, that takes 26 metadata requests. Events with the same canonical Item URL appear once, with a choice of stories. No extra index is needed.
+
+Opening a story reuses those Items and loads its Markdown and GeoJSON annotations. Successful stories stay cached for the page session. The reader sanitizes Markdown and resolves its links relative to the Markdown file. Put a link on its own line to anchor an event to an Item or GeoJSON feature.
 
 ```md
 [First day](../items/day-one/day-one.json)

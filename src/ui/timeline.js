@@ -1,5 +1,6 @@
+import {datePins} from './date-pins.js'
 import {applyColor,eventColor} from './colors.js'
-import {momentDate,period} from './events.js'
+import {eventDate,period} from './events.js'
 // Use integer calendar months so partial dates retain their original precision.
 const month = (s, end = false) =>
   Number(s.slice(0, 4)) * 12 + (s.length >= 7 ? Number(s.slice(5, 7)) - 1 : end ? 11 : 0)
@@ -8,34 +9,34 @@ const label = m => new Date(Date.UTC(1970, m-1970*12, 1)).toLocaleDateString('en
 })
 
 // Event order keeps stops with overlapping or approximate dates independently selectable.
-function eventTimeline(host,event,jump){
-  const moments=event.moments
-  host.innerHTML=`<div class="clock"><span>Moments</span><output></output></div>
-    <div class="moment-scroll"><div class="rail">
+function eventTimeline(host,story,jump){
+  const events=story.events
+  host.innerHTML=`<div class="clock"><span>Events</span><output></output></div>
+    <div class="event-scroll"><div class="rail">
       <div class="ruler"></div>
-      <input type="range" aria-label="Event moment" min="0" max="${moments.length-1}">
-      <div class="bands moment-pins"></div><i></i>
+      <input type="range" aria-label="Story event" min="0" max="${events.length-1}">
+      <div class="bands event-pins"></div><i></i>
     </div></div>`
-  const viewport=host.querySelector('.moment-scroll')
+  const viewport=host.querySelector('.event-scroll')
   const rail=viewport.firstElementChild
   const range=rail.querySelector('input')
   const ruler=rail.querySelector('.ruler')
   const output=host.querySelector('output')
-  rail.style.minWidth=moments.length*44+'px'
-  const positions=new Map(moments.map((f,i)=>[f,(i+.5)/moments.length]))
-  const band=rail.querySelector('.moment-pins')
-  applyColor(band,eventColor(event))
-  const pins=moments.map(feature=>{
+  rail.style.minWidth=events.length*44+'px'
+  const positions=new Map(events.map((f,i)=>[f,(i+.5)/events.length]))
+  const band=rail.querySelector('.event-pins')
+  applyColor(band,eventColor(story))
+  const pins=events.map(feature=>{
     const pin=document.createElement('button')
     pin.textContent='◆'
-    pin.title=momentDate(feature)+' · '+feature.properties.title
+    pin.title=eventDate(feature)+' · '+feature.properties.title
     pin.setAttribute('aria-label',pin.title)
     pin.style.left=positions.get(feature)*100+'%'
     pin.onclick=()=>jump(feature.id)
     band.append(pin)
     return pin
   })
-  let current=moments[0]
+  let current=events[0]
   function reveal(){
     const x=positions.get(current)*rail.clientWidth
     const left=viewport.scrollLeft
@@ -44,10 +45,10 @@ function eventTimeline(host,event,jump){
   }
   function resize(){
     ruler.replaceChildren()
-    const spacing=rail.clientWidth/moments.length
+    const spacing=rail.clientWidth/events.length
     ruler.style.setProperty('--step',spacing+'px')
     let last='',right=-Infinity
-    for(const feature of moments){
+    for(const feature of events){
       const date=feature.properties.start
       if(!date)continue
       const text=date.length===4?date:label(month(date))
@@ -63,28 +64,28 @@ function eventTimeline(host,event,jump){
     }
     reveal()
   }
-  range.selectMoment=feature=>{
+  range.selectEvent=feature=>{
     current=feature
-    range.value=moments.indexOf(feature)
-    output.textContent=momentDate(feature)
-    range.setAttribute('aria-valuetext',momentDate(feature)+' · '+feature.properties.title)
+    range.value=events.indexOf(feature)
+    output.textContent=eventDate(feature)
+    range.setAttribute('aria-valuetext',eventDate(feature)+' · '+feature.properties.title)
     rail.style.setProperty('--cursor',positions.get(feature)*100+'%')
-    pins.forEach((pin,i)=>pin.setAttribute('aria-current',String(moments[i]===feature)))
+    pins.forEach((pin,i)=>pin.setAttribute('aria-current',String(events[i]===feature)))
     reveal()
   }
-  range.oninput=()=>range.selectMoment(moments[+range.value])
+  range.oninput=()=>range.selectEvent(events[+range.value])
   range.onchange=()=>jump(current.id)
   const observer=new ResizeObserver(resize)
   observer.observe(viewport)
   range.disconnect=()=>observer.disconnect()
   resize()
-  range.selectMoment(current)
+  range.selectEvent(current)
   return range
 }
 
-export function timeline(host, stories, selected, open, jump){
+export function timeline(host, stories, selected, open, jump, events, sorter){
   if(selected){
-    if(selected.moments.length)return eventTimeline(host,selected,jump)
+    if(selected.events.length)return eventTimeline(host,selected,jump)
     host.textContent=period(selected)
     return
   }
@@ -99,13 +100,20 @@ export function timeline(host, stories, selected, open, jump){
   const spans = stories.filter(d => d.start).map(d => ({
     d, from:month(d.start), to:month(d.end === null ? new Date().toISOString().slice(0,10) : d.end || d.start, true)
   }))
-  if (!spans.length) {
+  const dated=events.filter(e=>Number.isFinite(Date.parse(e.start))).sort((a,b)=>a.start.localeCompare(b.start))
+  if (!spans.length&&!dated.length) {
     host.textContent = stories.length ? 'Stories' : ''
+    sorter.mount(host,()=>{
+      host.querySelectorAll('button').forEach(b=>b.remove())
+      addUndated(host)
+    })
     addUndated(host)
     return
   }
-  const min=Math.floor(Math.min(...spans.map(s=>s.from))/12)*12
-  const max=Math.floor(Math.max(...spans.map(s=>s.to))/12)*12+11
+  const months=dated.map(e=>month(e.start))
+  const first=Math.min(...spans.map(s=>s.from),...months)
+  const min=Math.floor(first/12)*12
+  const max=Math.floor(Math.max(...spans.map(s=>s.to),...months)/12)*12+11
   const length=max-min+1
   const percent = n => (n-min)*100/length+'%'
   host.innerHTML = `<div class="clock"><span>Timeline</span><output></output></div>
@@ -117,7 +125,13 @@ export function timeline(host, stories, selected, open, jump){
   const output = host.querySelector('output')
   const ruler = host.querySelector('.ruler')
   const bands = host.querySelector('.bands')
+  const drawPins=dated.length?datePins(rail,dated,open):null
   function scale(){
+    drawPins?.(event=>{
+      const date=new Date(event.start)
+      const days=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate()
+      return (month(event.start)-min+(date.getUTCDate()-.5)/days)/length
+    })
     const ticks=length===12?12:length/12
     const step=Math.max(1,Math.ceil(ticks*36/rail.clientWidth))
     rail.style.setProperty('--year',100/ticks+'%')
@@ -138,7 +152,7 @@ export function timeline(host, stories, selected, open, jump){
       const title=document.createElement('span')
       title.textContent=d.title
       const dates=document.createElement('small')
-      dates.textContent=period(d)
+      dates.textContent=[period(d),sorter.detail(d)].filter(Boolean).join(' · ')
       const track=document.createElement('span')
       track.className='duration'
       track.setAttribute('aria-hidden','true')
@@ -151,6 +165,13 @@ export function timeline(host, stories, selected, open, jump){
     }
     addUndated(bands)
   }
+  sorter.mount(host.querySelector('.clock'),()=>{
+    const positions=new Map(stories.map((s,i)=>[s,i]))
+    spans.sort((a,b)=>positions.get(a.d)-positions.get(b.d))
+    drawRows()
+    bands.scrollTop=0
+    update()
+  })
   scale()
   drawRows()
   const observer=new ResizeObserver(scale)
@@ -169,7 +190,7 @@ export function timeline(host, stories, selected, open, jump){
       b.classList.toggle('current',spans[i].from<=+range.value && spans[i].to>=+range.value)
     })
   }
-  range.value=Math.min(...spans.map(s=>s.from))
+  range.value=first
   range.oninput=update
   update()
   return range

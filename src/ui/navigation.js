@@ -2,15 +2,23 @@ import {eventColor} from './colors.js'
 
 const configured=import.meta.env.VITE_STAC_CATALOG||document.querySelector('meta[name="stac-catalog"]').content
 export const catalogURL=()=>new URL(new URLSearchParams(location.search).get('catalog')||configured,document.baseURI)
-export function storyLink(story){
+export function storyLink(story,event){
   const params=new URLSearchParams(location.search)
-  for(const key of ['view','collections','items','story','moment','photo'])params.delete(key)
+  for(const key of ['view','collections','items','story','event','photo'])params.delete(key)
   if(story)params.set('story',story.id)
+  if(event)params.set('event',event.id)
   return location.pathname+(params.size?'?'+params:'')
 }
 
 export function currentStory(stories){
-  const params=new URLSearchParams(location.search)
+  const url=new URL(location.href)
+  const params=url.searchParams
+  // Upgrade old bookmarks without adding an extra browser history entry.
+  if(params.has('moment')){
+    if(!params.has('event'))params.set('event',params.get('moment'))
+    params.delete('moment')
+    history.replaceState(history.state,'',url)
+  }
   const id=params.get('story')
   if(!id)return
   return stories.find(s=>s.id===id)||

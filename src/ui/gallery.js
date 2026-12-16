@@ -9,10 +9,20 @@ export function setupGallery(stories,render){
   let index=0,readerY=0,galleryY=0
   const caption=p=>p.caption||p.title||p.alt||p.id
   let photos=[]
-  function photoLink(p){
+  function galleryPhotos(story){
+    const images=new Map()
+    for(const source of story?[story]:stories){
+      for(const photo of source.photos){
+        if(!images.has(photo.href))images.set(photo.href,{...photo,links:[]})
+        images.get(photo.href).links.push({story:source,event:photo.event})
+      }
+    }
+    return [...images.values()]
+  }
+  function photoLink(p,{story,event}=p.links[0]){
     const a=document.createElement('a')
-    a.href=storyLink(p.story)+(p.inline?'&photo='+encodeURIComponent(p.id):'')
-    a.textContent=p.story.title
+    a.href=storyLink(story,event)+'&photo='+encodeURIComponent(p.id)
+    a.textContent=story.title
     a.onclick=e=>{
       if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
       e.preventDefault()
@@ -23,6 +33,12 @@ export function setupGallery(stories,render){
   const navigate=(url,jump=false)=>{
     history.pushState(null,'',url)
     render(jump)
+  }
+  const allPhotos=$('#all-photos')
+  allPhotos.onclick=e=>{
+    if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
+    e.preventDefault()
+    navigate(allPhotos.href)
   }
   history.scrollRestoration='manual'
   for(const tab of [mapTab,galleryTab]){
@@ -40,7 +56,7 @@ export function setupGallery(stories,render){
     dialogImage.alt=p.alt||caption(p)
     dialogImage.src=p.href
     dialog.querySelector('p').textContent=caption(p)
-    $('#photo-stories').replaceChildren(photoLink(p))
+    $('#photo-stories').replaceChildren(...p.links.map(link=>photoLink(p,link)))
     dialog.querySelector('span').textContent=(index+1)+' / '+photos.length
     if(!dialog.open)dialog.showModal()
   }
@@ -68,8 +84,9 @@ export function setupGallery(stories,render){
     }
     img.src=p.href
     open.replaceChildren(img)
-    open.title='Read '+p.story.title
-    open.setAttribute('aria-label','Read '+p.story.title+' — '+caption(p))
+    const {story}=p.links[0]
+    open.title='Read '+story.title
+    open.setAttribute('aria-label','Read '+story.title+' — '+caption(p))
     tile.append(open)
     const expand=document.createElement('button')
     expand.innerHTML='<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 8V2h6m4 0h6v6M2 12v6h6m4 0h6v-6"/></svg>'
@@ -84,28 +101,34 @@ export function setupGallery(stories,render){
     $('#count').textContent=photos.length+' '+(photos.length===1?'asset':'assets')
     if(!photos.length)grid.textContent='No assets to display.'
   }
+  function updateLinks(){
+    const url=new URL(location.href)
+    url.searchParams.delete('view')
+    for(const link of document.querySelectorAll('[data-archive]'))link.href=storyLink()
+    mapTab.href=url
+    url.searchParams.set('view','Asset')
+    galleryTab.href=url
+  }
   function sync(story,sameReader){
     const url=new URL(location.href)
     const active=['Asset','Gallery'].includes(url.searchParams.get('view'))
-    $('#tabs').hidden=!active&&(story?!story.photos.length:!stories.some(s=>s.preview))
+    $('#tabs').hidden=!active&&(story?!story.photos.length:!stories.some(s=>s.photos.length))
     const wasGallery=!gallery.hidden
     if(!wasGallery && active)readerY=scrollY
     if(wasGallery && !active)galleryY=scrollY
     if(dialog.open)dialog.close()
     gallery.hidden=!active
     main.hidden=active
-    url.searchParams.delete('view')
-    for(const link of document.querySelectorAll('[data-archive]'))link.href=storyLink()
-    mapTab.href=url
-    url.searchParams.set('view','Asset')
-    galleryTab.href=url
+    updateLinks()
     const [current,other]=active?[galleryTab,mapTab]:[mapTab,galleryTab]
     current.setAttribute('aria-current','page')
     other.removeAttribute('aria-current')
     if(active){
-      const inline=new Set(story?.blocks.filter(b=>b.kind==='photo').map(b=>b.asset.id))
-      photos=story?story.photos.map(p=>({...p,story,inline:inline.has(p.id)})):
-        stories.filter(s=>s.preview).map(s=>({...s.preview,story:s,id:s.id,title:s.title}))
+      allPhotos.hidden=!story
+      const all=new URL(storyLink(),location.href)
+      all.searchParams.set('view','Asset')
+      allPhotos.href=all
+      photos=galleryPhotos(story)
       draw()
       scrollTo(0,galleryY)
       return true
@@ -117,5 +140,5 @@ export function setupGallery(stories,render){
     }
     return false
   }
-  return {sync}
+  return {sync,updateLinks}
 }

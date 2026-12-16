@@ -1,26 +1,30 @@
 import {marked} from 'marked'
 import {resolveHref,storyData} from '../stac.js'
-import {momentsFor} from './events.js'
+import {eventsFor} from './events.js'
 
 export async function loadStory(story){
   const {body,events,photos,routes,targets,warnings}=await storyData(story)
   const images=new Map(photos.map(p=>[p.href,p]))
-  const blocks=[],entries=[],used=new Set(),placed=new Set()
+  const blocks=[],entries=[],used=new Set(),placed=new Set(),passages=new Map()
   let chunk=''
   function flush(){
     if(chunk.trim())blocks.push({kind:'markdown',chunk})
     chunk=''
   }
-  function moment({event,stop}){
+  function addEvent({event,stop}){
     placed.add(event)
-    let id=String(stop?.id??event.id)
+    let id=stop?.id!=null?event.id+'#'+stop.id:event.id
     while(used.has(id))id+='_'
     used.add(id)
+    // Match the archive's ::event IDs, including event-id#feature-id.
+    passages.set(id,id)
+    if(stop?.id!=null&&!passages.has(String(stop.id)))passages.set(String(stop.id),id)
+    if(!passages.has(event.id)||!stop)passages.set(event.id,id)
     const p=stop?.properties||{}
     entries.push({id,title:p.title||event.title,geometry:stop?stop.geometry:event.geometry,
       start_datetime:p.datetime||p.start_datetime||event.start,
       end_datetime:p.datetime||p.end_datetime||event.end})
-    blocks.push({kind:'moment',key:id})
+    blocks.push({kind:'event',key:id})
   }
   // Only isolated links become stops. Inline links remain part of the prose.
   for(const token of marked.lexer(body)){
@@ -31,7 +35,7 @@ export async function loadStory(story){
       const target=inline.type==='link'&&targets.get(href)
       if(target){
         flush()
-        moment(target)
+        addEvent(target)
         continue
       }
       if(inline.type==='image'&&href){
@@ -49,7 +53,7 @@ export async function loadStory(story){
     chunk+=token.raw
   }
   flush()
-  for(const event of events)if(!placed.has(event))moment({event})
+  for(const event of events)if(!placed.has(event))addEvent({event})
   for(const asset of routes)blocks.push({kind:'route',asset})
-  return {...story,md:story.markdown.href,blocks,moments:momentsFor(entries),photos,warnings}
+  return {...story,md:story.markdown.href,blocks,passages,events:eventsFor(entries),photos,warnings}
 }

@@ -3,6 +3,7 @@
 #tabs a[aria-current],#tabs a:hover{background:var(--ink);color:#fff6de}
 .gallery-heading{display:flex;align-items:baseline;gap:16px;margin:32px 0 8px;border-bottom:3px double var(--ink);padding-bottom:16px}
 .gallery-heading h2{margin:0;width:auto;font-size:clamp(42px,5vw,64px)}
+#all-photos{margin-left:auto;color:var(--orange);text-decoration:underline;font-size:14px}
 #count{color:#645943;font:13px var(--type);white-space:nowrap}
 #photos{margin-top:20px;padding-bottom:64px}
 .strip{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;--height:clamp(170px,19vw,230px);--limit:410px}
@@ -36,7 +37,8 @@ body:has(dialog[open]){overflow:hidden}
 @media(max-width:740px){
  #gallery{width:94%}
  .gallery-heading{flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px;padding-bottom:12px}
- #count{margin-left:auto}
+ #all-photos{margin-left:auto;color:var(--orange);text-decoration:underline;font-size:14px}
+#count{margin-left:auto}
  .strip{gap:4px;--height:32vw;--limit:71vw}
  .strip .print:only-child{--limit:90vw}
  .print{min-width:25%}
