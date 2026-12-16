@@ -243,7 +243,11 @@ function renderStory(d,token){
    if(feature){
      const tag=document.createElement('div')
      tag.dataset.event=key
-     tag.textContent=eventDate(feature)+' · '+feature.properties.title
+     const date=eventDate(feature)
+     const title=feature.properties.title
+     tag.textContent=date+' · '+title
+     tag.dataset.date=date
+     tag.dataset.title=title
      article.append(tag)
    }
    continue
@@ -268,6 +272,10 @@ function renderStory(d,token){
  }catch{el.textContent='Asset unavailable'}
  }
  {
+   for(const heading of article.querySelectorAll('[data-event] + div > :is(h2,h3):first-child')){
+     const marker=heading.parentElement.previousElementSibling
+     if(heading.textContent.trim()===marker.dataset.title)marker.textContent=marker.dataset.date
+   }
    const headings=[...article.querySelectorAll('h2')]
    const hasChapters=headings.length>=2
    const index=document.createElement(hasChapters?'details':'div')
