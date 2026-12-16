@@ -24,14 +24,21 @@ function positions(geometry){
   }
 }
 
-// The highest zoom, up to max, at which the geometry fits inside the square with a margin.
-function fitZoom(points,size,max){
-  for(let z=max;z>0;z--){
-    const pixels=points.map(p=>project(p,z))
-    const xs=pixels.map(p=>p[0]),ys=pixels.map(p=>p[1])
-    if(Math.max(...xs)-Math.min(...xs)<=size*0.7&&Math.max(...ys)-Math.min(...ys)<=size*0.7)return z
+// The pixel bounds of points at zoom 0. Each zoom level doubles them.
+function extent(points){
+  let west=Infinity,north=Infinity,east=-Infinity,south=-Infinity
+  for(const point of points){
+    const [x,y]=project(point,0)
+    west=Math.min(west,x);east=Math.max(east,x)
+    north=Math.min(north,y);south=Math.max(south,y)
   }
-  return 0
+  return {west,north,east,south}
+}
+
+// The highest zoom, up to max, at which the extent fits inside the square with a margin.
+function fitZoom({west,north,east,south},size,max){
+  const span=Math.max(east-west,south-north)
+  return span?Math.max(0,Math.min(max,Math.floor(Math.log2(size*0.7/span)))):max
 }
 
 function shape(geometry,toPixel,colors){
@@ -60,11 +67,10 @@ export function drawMiniMap(host,geometry,collection,zoomed){
   const size=host.clientWidth
   const points=positions(geometry)
   if(!size||!points.length)return host.replaceChildren()
-  const z=Math.min(zoomed?13:5,fitZoom(points,size,zoomed?13:5))
-  const pixels=points.map(p=>project(p,z))
-  const xs=pixels.map(p=>p[0]),ys=pixels.map(p=>p[1])
-  const center=[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2]
-  const left=center[0]-size/2,top=center[1]-size/2
+  const bounds=extent(points)
+  const z=fitZoom(bounds,size,zoomed?13:5)
+  const scale=2**z
+  const left=(bounds.west+bounds.east)/2*scale-size/2,top=(bounds.north+bounds.south)/2*scale-size/2
   const tiles=document.createElement('span')
   tiles.className='mini-tiles'
   const count=2**z

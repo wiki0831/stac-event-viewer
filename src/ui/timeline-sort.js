@@ -1,4 +1,4 @@
-import {today as currentDate} from './dom.js'
+import {today as currentDate} from '../dates.js'
 
 function dateValue(value){
   const time=Date.parse(value)

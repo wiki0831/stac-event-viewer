@@ -1,6 +1,8 @@
 // Reuse formatters for the three date precisions used by the catalog.
 const formatter=options=>new Intl.DateTimeFormat('en-US',{timeZone:'UTC',year:'numeric',...options})
 const year=formatter({}),month=formatter({month:'short'}),day=formatter({month:'short',day:'numeric'})
+export const today=()=>new Date().toISOString().slice(0,10)
+
 function date(value){
   if(!value)return ''
   const format=value.length===10?day:value.length>4?month:year

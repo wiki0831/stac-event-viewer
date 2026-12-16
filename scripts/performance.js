@@ -32,7 +32,7 @@ try{
     const host=document.querySelector('#timeline')
     window.bench=()=>{
       const start=performance.now()
-      const dial=timeline(host,[],{id:'demo',passages},null,()=>{})
+      const dial=timeline(host,{collections:[],selected:{id:'demo',passages},jump:()=>{}})
       const reading=reader(article,new Map(passages.map(passage=>[passage.id,passage])),feature=>dial.selectPassage(feature),()=>{})
       document.body.getBoundingClientRect()
       const rendered=performance.now()

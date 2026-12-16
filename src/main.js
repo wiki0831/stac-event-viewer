@@ -1,6 +1,5 @@
 import './styles/site.css'
 import {loadCatalog,CollectionLimitError} from './stac.js'
-import {loadCollection} from './collection.js'
 import {period} from './dates.js'
 import {$} from './ui/dom.js'
 import {icon} from './ui/icons.js'
@@ -8,7 +7,6 @@ import {mapDivider} from './ui/map-divider.js'
 import {timelineSort} from './ui/timeline-sort.js'
 import {timeline} from './ui/timeline.js'
 import {setupGallery} from './ui/gallery.js'
-import {renderCollection} from './ui/collection-view.js'
 import {catalogURL,setupNavigation,currentCollection,currentRoute,collectionLink,updateNavigation} from './ui/navigation.js'
 import * as mapView from './ui/map-view.js'
 
@@ -19,6 +17,8 @@ const panel=$('#panel'),results=$('#results'),header=$('header'),warnings=$('#wa
 const timelineHost=$('#timeline'),collectionTitle=$('#collection-title'),readerView=$('main')
 // Catalog state.
 let catalog,collections=[],items=[],gallery,sorter,visit
+// Set when the first Collection loads, with the Markdown parser and sanitizer it needs.
+let renderCollection
 const cache=new Map()
 // View state. version invalidates a render that a newer one has replaced.
 let selected,reading,dial,version=0,requestId=0,archiveScroll=0,lastScroll=0
@@ -65,7 +65,9 @@ const mapCallbacks={
 }
 
 function showTimeline(){
-  dial=timeline(timelineHost,collections,selected,(collection,item)=>visit(collectionLink(collection,item)),id=>reading?.jump(id),items,sorter)
+  dial=timeline(timelineHost,{collections,selected,items,sorter,
+    open:(collection,item)=>visit(collectionLink(collection,item)),
+    jump:id=>reading?.jump(id)})
   if(!selected)timelineRows().scrollTop=archiveScroll
 }
 
@@ -117,7 +119,12 @@ async function loadSelected(request){
   if(!collection)return
   if(!cache.has(collection)){
     warnings.textContent='Loading collection…'
-    cache.set(collection,catalog.loadItems(collection).then(()=>loadCollection(collection)).catch(error=>{
+    // The Markdown parser and sanitizer load with the first Collection, not with the overview.
+    const loaded=Promise.all([import('./collection.js'),import('./ui/collection-view.js'),catalog.loadItems(collection)])
+    cache.set(collection,loaded.then(([{loadCollection},view])=>{
+      renderCollection=view.renderCollection
+      return loadCollection(collection)
+    }).catch(error=>{
       cache.delete(collection)
       throw error
     }))
@@ -152,7 +159,7 @@ async function render(jump=false){
   if(gallery.sync(d,jump!==true&&d===selected&&version>0))return
   if(!selected)archiveScroll=timelineRows().scrollTop
   const token=++version
-  dial?.disconnect?.()
+  dial?.disconnect()
   reading?.disconnect()
   reading=dial=null
   selected=d

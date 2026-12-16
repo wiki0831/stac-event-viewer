@@ -1,4 +1,3 @@
-import {gpx} from '@tmcw/togeojson'
 import {isHexColor} from './ui/colors.js'
 
 export function resolveHref(path,base){
@@ -239,7 +238,8 @@ function validRoute(data){
 export async function loadRoute({asset,url}){
   const xml=asset.kind==='gpx'
   const body=asset.data??await read(url,!xml)
-  const data=xml?gpx(new DOMParser().parseFromString(body,'application/xml')):body
+  // The GPX converter loads only for GPX routes.
+  const data=xml?(await import('@tmcw/togeojson')).gpx(new DOMParser().parseFromString(body,'application/xml')):body
   if(!validRoute(data))throw Error('Invalid route')
   return data
 }

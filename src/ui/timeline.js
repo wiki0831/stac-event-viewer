@@ -1,15 +1,14 @@
 import {datePins} from './date-pins.js'
 import {applyColor,displayColor} from './colors.js'
-import {passageDate,period} from '../dates.js'
-import {today} from './dom.js'
+import {passageDate,period,today} from '../dates.js'
+
 // Use integer calendar months so partial dates retain their original precision.
-const month = (s, end = false) =>
-  Number(s.slice(0, 4)) * 12 + (s.length >= 7 ? Number(s.slice(5, 7)) - 1 : end ? 11 : 0)
+const month=(s,end=false)=>Number(s.slice(0,4))*12+(s.length>=7?Number(s.slice(5,7))-1:end?11:0)
 const monthFormat=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',year:'numeric'})
 const label=m=>monthFormat.format(Date.UTC(1970,m-1970*12,1))
 
-// Vertical divider drags change the rail height but not its scale.
-function watchWidth(element,range,draw){
+// Vertical divider drags change the rail height but not its scale. Returns a disconnect function.
+function watchWidth(element,draw){
   let lastWidth
   function update(){
     const width=element.clientWidth
@@ -19,8 +18,8 @@ function watchWidth(element,range,draw){
   }
   const observer=new ResizeObserver(update)
   observer.observe(element)
-  range.disconnect=()=>observer.disconnect()
   update()
+  return ()=>observer.disconnect()
 }
 
 function timelineFrame(host,{min,max,label,scrollable=false}){
@@ -33,16 +32,16 @@ function timelineFrame(host,{min,max,label,scrollable=false}){
   const rail=host.querySelector('.rail')
   const range=rail.querySelector('input')
   const cursor=rail.querySelector('i')
+  const output=host.querySelector('output')
   range.min=min
   range.max=max
   range.setAttribute('aria-label',label)
-  // Inside a collection, name the selected passage next to its date.
-  const heading=scrollable?document.createElement('strong'):null
-  if(heading){
+  let heading
+  if(scrollable){
+    // Inside a collection, name the selected passage next to its date.
+    heading=document.createElement('strong')
     heading.className='passage-title'
     host.querySelector('.clock').append(heading)
-  }
-  if(scrollable){
     const viewport=document.createElement('div')
     viewport.className='item-scroll'
     rail.replaceWith(viewport)
@@ -57,7 +56,6 @@ function timelineFrame(host,{min,max,label,scrollable=false}){
     range.setAttribute('aria-valuetext',description)
     cursor.style.left=position
   }
-  const output=host.querySelector('output')
   return {rail,range,display,ruler:rail.querySelector('.ruler'),band:rail.querySelector('.item-pins')}
 }
 
@@ -138,7 +136,7 @@ function passageTimeline(host,collection,jump){
     ruler.replaceChildren(...visible)
     reveal()
   }
-  range.selectPassage=feature=>{
+  function selectPassage(feature){
     const index=indices.get(feature)
     if(index===current)return
     pins[current]?.removeAttribute('aria-current')
@@ -148,14 +146,17 @@ function passageTimeline(host,collection,jump){
     pins[index].setAttribute('aria-current','true')
     reveal()
   }
-  range.oninput=()=>range.selectPassage(passages[+range.value])
+  range.oninput=()=>selectPassage(passages[+range.value])
   range.onchange=()=>jump(passages[current].id)
-  watchWidth(viewport,range,resize)
-  range.selectPassage(passages[0])
-  return range
+  const disconnect=watchWidth(viewport,resize)
+  selectPassage(passages[0])
+  return {selectPassage,disconnect}
 }
 
-export function timeline(host, collections, selected, open, jump, items, sorter){
+// Draw the timeline for one Collection's passages, or for every Collection and Item.
+// open(collection,item) opens a link and jump(id) selects a passage.
+// Returns {selectPassage,disconnect}, or undefined when there is no rail.
+export function timeline(host,{collections,selected,items,sorter,open,jump}){
   if(selected){
     if(selected.passages.length)return passageTimeline(host,selected,jump)
     host.textContent=period(selected)
@@ -169,12 +170,12 @@ export function timeline(host, collections, selected, open, jump, items, sorter)
       container.append(button)
     }
   }
-  const spans = collections.filter(d => d.start).map(d => ({
-    d, from:month(d.start), to:month(d.end === null ? today() : d.end || d.start, true)
+  const spans=collections.filter(d=>d.start).map(d=>({
+    d,from:month(d.start),to:month(d.end===null?today():d.end||d.start,true)
   }))
   const dated=items.filter(e=>Number.isFinite(Date.parse(e.start))).sort((a,b)=>a.start.localeCompare(b.start))
-  if (!spans.length&&!dated.length) {
-    host.textContent = collections.length ? 'Collections' : ''
+  if(!spans.length&&!dated.length){
+    host.textContent=collections.length?'Collections':''
     sorter.mount(host,()=>{
       host.querySelectorAll('button').forEach(b=>b.remove())
       addUndated(host)
@@ -186,7 +187,7 @@ export function timeline(host, collections, selected, open, jump, items, sorter)
   const min=Math.floor(first/12)*12
   const max=Math.floor(Math.max(...spans.map(s=>s.to),dated.length?month(dated.at(-1).start):-Infinity)/12)*12+11
   const length=max-min+1
-  const percent = n => (n-min)*100/length+'%'
+  const percent=n=>(n-min)*100/length+'%'
   const {rail,range,ruler,band,display}=timelineFrame(host,{min,max,label:'Timeline month'})
   const bands=document.createElement('div')
   bands.className='bands collection-rows'
@@ -241,7 +242,7 @@ export function timeline(host, collections, selected, open, jump, items, sorter)
     bands.scrollTop=0
     update()
   })
-  watchWidth(rail,range,scale)
+  const disconnect=watchWidth(rail,scale)
   drawRows()
   function update(){
     const current=+range.value
@@ -257,5 +258,5 @@ export function timeline(host, collections, selected, open, jump, items, sorter)
   range.value=first
   range.oninput=update
   update()
-  return range
+  return {disconnect}
 }

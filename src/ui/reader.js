@@ -42,8 +42,8 @@ export function reader(article,passagesById,activate,showCollection){
   function jumpPhoto(id){
     const photo=Array.from(article.querySelectorAll('[data-photo]')).find(el=>el.dataset.photo===id)
     if(!photo)return
-    const preceding=anchors.filter(a=>a.compareDocumentPosition(photo)&Node.DOCUMENT_POSITION_FOLLOWING)
-    select(preceding.at(-1)||anchors[0],true)
+    const preceding=anchors.findLast(a=>a.compareDocumentPosition(photo)&Node.DOCUMENT_POSITION_FOLLOWING)
+    select(preceding||anchors[0],true)
     photo.tabIndex=-1
     photo.focus({preventScroll:true})
     align(photo)

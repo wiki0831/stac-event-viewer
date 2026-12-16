@@ -20,10 +20,7 @@ export function pointIndex(geometry,coordinates){
   return pointsOf(geometry).findIndex(p=>p[0]===coordinates[0]&&p[1]===coordinates[1])
 }
 
-function locations(d){
-  const mapped=d.passages.filter(f=>f.geometry)
-  return mapped.length?mapped:d.geometry?[d]:[]
-}
+const locations=d=>d.passages.filter(f=>f.geometry)
 
 // items: catalog Items for the overview. visit(href) opens a link, jump(id) selects a passage.
 export function setupMap(options){
@@ -174,7 +171,7 @@ function bounds(data){
 
 function mapFeatures(d){
   return locations(d).flatMap(location=>{
-    const properties={...markerColors(d),ref:location===d?undefined:location.id}
+    const properties={...markerColors(d),ref:location.id}
     const geometry=location.geometry
     if(geometry.type!=='MultiPoint')return [{type:'Feature',geometry,properties}]
     return geometry.coordinates.map((coordinates,point)=>({
@@ -249,8 +246,8 @@ export function setCollection(d){
   pointFocus=null
   const stops=d?locations(d).map(f=>f.geometry):[]
   extent=stops.length>1?{type:'GeometryCollection',geometries:stops}:stops[0]
-  allStops.hidden=!stops.length||!d?.passages.length
-  follow.parentElement.hidden=!d||(!d.blocks.some(b=>b.kind==='route')&&!d.passages?.some(f=>f.geometry))
+  allStops.hidden=!stops.length
+  follow.parentElement.hidden=!d||(!stops.length&&!d.blocks.some(b=>b.kind==='route'))
   follow.checked=true
   status.textContent=''
   mapReady()
@@ -273,7 +270,7 @@ export async function drawView(){
     map.setFilter('active-item',['==','ref',''])
     map.getSource('items').setData({...empty,features})
     draw(empty,false)
-    status.textContent=collection.geometry||features.length?'':'Location pending'
+    status.textContent=features.length?'':'Location pending'
     if(extent)fit(extent)
     return true
   }catch(e){
