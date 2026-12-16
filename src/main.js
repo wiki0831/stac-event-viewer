@@ -27,7 +27,11 @@ const mapBox=$('#map')
 let deferredFit
 function resizeMap(){
  if(!map||!mapBox.offsetHeight)return
- map.resize()
+ const canvas=map.getCanvas()
+ if(canvas.clientWidth!==mapBox.clientWidth||canvas.clientHeight!==mapBox.clientHeight){
+   // Resizing clears the canvas. Redraw now so the cleared frame is never painted.
+   map.resize().redraw()
+ }
  if(deferredFit){
    fit(deferredFit)
    deferredFit=null
