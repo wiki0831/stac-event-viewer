@@ -196,10 +196,11 @@ function fit(data){
   const inset=Math.min(58,Math.floor(box.clientHeight*.34))
   const padding=collection?{top:inset,bottom:32,left:32,right:32}:{top:20,bottom:38,left:24,right:24}
   if(data.type==='MultiPoint'){
-    // Leave a clear area between the location controls and the zoom buttons.
+    // Keep the points clear of the location controls, on either side, and of the zoom buttons.
     if(controls.clientWidth<box.clientWidth/2){
-      padding.left=controls.offsetLeft+controls.offsetWidth+20
-      padding.right=60
+      const onRight=controls.offsetLeft>box.clientWidth/2
+      padding.left=onRight?32:controls.offsetLeft+controls.offsetWidth+20
+      padding.right=onRight?box.clientWidth-controls.offsetLeft+20:60
       padding.top=27
       padding.bottom=30
     }else padding.top=controls.offsetTop+controls.offsetHeight+30

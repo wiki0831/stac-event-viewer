@@ -106,6 +106,11 @@ article img{max-width:100%;display:block;border:9px solid #fffaf0;box-shadow:1px
 #controls button{color:var(--ink)}
 #controls button:hover{background:#e8dcbc}
 #controls button[aria-pressed=true]{background:var(--ink);color:var(--cream)}
+@media(min-width:741px){
+  /* Line up with the Asset tab, in the tabs' type, and stay clear of the zoom buttons. */
+  #controls{--inset:max(var(--page-inset),56px);left:auto;right:var(--inset);max-width:calc(100% - 2 * var(--inset));justify-content:flex-end}
+  #follow{font:bold 14px var(--type);padding:8px 15px}
+}
 #status{border:0;box-shadow:none;background:#fff6ded9;font-weight:400}
 #status:empty{display:none}
 #timeline{border-top:2px solid #191c17;display:flex;align-items:center;gap:24px;padding:11px var(--page-inset);background:var(--ink);color:#fff7e6;font-size:14px;min-height:48px}
@@ -193,14 +198,14 @@ article img{max-width:100%;display:block;border:9px solid #fffaf0;box-shadow:1px
 
 article h2{font:italic bold clamp(27px,3vw,36px)/1.1 Georgia;margin:1.6em 0 .6em;letter-spacing:-1px}
 [data-passage]+div>h2:first-child{margin-top:.45em}
-.chapters{border-block:1px solid var(--line);padding:12px 0;margin:24px 0;font: bold 14px var(--type)}
-.chapters summary{cursor:pointer}
-.chapters summary,.chapters>.read-time{color:var(--orange)}
-.chapters ol{padding-left:30px;columns:2;column-gap:38px}
-.chapters li{break-inside:avoid}
-.chapters button{border:0;padding:8px 4px;text-align:left;font:16px/1.3 Georgia}
+.item-index{border-block:1px solid var(--line);padding:12px 0;margin:24px 0;font: bold 14px var(--type)}
+.item-index summary{cursor:pointer}
+.item-index summary,.item-index>.read-time{color:var(--orange)}
+.item-index ol{padding-left:30px;columns:2;column-gap:38px}
+.item-index li{break-inside:avoid}
+.item-index button{border:0;padding:8px 4px;text-align:left;font:16px/1.3 Georgia}
 @media(max-width:740px){
- .chapters ol{columns:1}
+ .item-index ol{columns:1}
 }
 
 /* Group nearby dates on the ruler, but keep every stop directly accessible. */

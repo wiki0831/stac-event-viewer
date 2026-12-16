@@ -111,9 +111,9 @@ export function updateNavigation(collections,current){
   }
 }
 
+// The picker is always shown. All opens the overview, or every Collection's assets.
 export function updatePicker(container,collections,current,assets){
-  container.hidden=!current&&!assets
-  if(container.hidden)return
+  container.hidden=false
   const picker=container.querySelector('select')
   const title=current?.title??'All'
   function destination(collection){
@@ -125,7 +125,7 @@ export function updatePicker(container,collections,current,assets){
   picker.title=title
   picker.disabled=!collections.length
   const options=collections.map(collection=>new Option(collection.title,destination(collection)))
-  if(assets)options.unshift(new Option('All',destination()))
+  options.unshift(new Option('All',destination()))
   picker.replaceChildren(...options)
   picker.value=destination(current)
 }

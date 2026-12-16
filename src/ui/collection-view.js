@@ -2,7 +2,7 @@ import {marked} from 'marked'
 import purify from 'dompurify'
 import {resolveHref,loadRoute} from '../stac.js'
 import {passageDate} from '../dates.js'
-import {reader,scrollToPassage,atCollectionTitle} from './reader.js'
+import {reader,atCollectionTitle} from './reader.js'
 
 const sanitizeOptions={USE_PROFILES:{html:true},FORBID_TAGS:['style','form','input','button'],FORBID_ATTR:['style','id','class','srcset']}
 
@@ -55,31 +55,32 @@ function assetFigure(kind,asset,base,focusRoute){
   return figure
 }
 
-function chapterIndex(article,words,jump){
-  const headings=[...article.querySelectorAll('h2')]
-  const hasChapters=headings.length>=2
-  const index=document.createElement(hasChapters?'details':'div')
-  index.className='chapters'
+// List the Collection's Items in reading order, since the timeline shows only their dates.
+// Selecting one jumps to its passage, so the timeline and map follow.
+function itemIndex(article,passagesById,words,jump){
+  const markers=[...article.querySelectorAll('[data-passage]')]
+  const hasItems=markers.length>=2
+  const index=document.createElement(hasItems?'details':'div')
+  index.className='item-index'
   const time=document.createElement('span')
   time.className='read-time'
   time.textContent=Math.max(1,Math.ceil(words/220))+' min read'
-  if(!hasChapters){
+  if(!hasItems){
     index.append(time)
     return index
   }
   const summary=document.createElement('summary')
-  summary.append(headings.length+' chapters · ',time)
+  summary.append(markers.length+' items · ',time)
   const list=document.createElement('ol')
-  for(const h of headings){
+  for(const marker of markers){
+    const id=marker.dataset.passage
     const entry=document.createElement('li'),button=document.createElement('button')
-    button.textContent=h.textContent
+    button.textContent=passagesById.get(id).properties.title
     button.onclick=()=>{
       index.open=false
-      h.tabIndex=-1
-      h.focus({preventScroll:true})
-      const marker=h.parentElement.previousElementSibling
-      if(!h.previousElementSibling && marker?.dataset.passage)jump(marker.dataset.passage)
-      else scrollToPassage(h)
+      marker.tabIndex=-1
+      marker.focus({preventScroll:true})
+      jump(id)
     }
     entry.append(button)
     list.append(entry)
@@ -112,7 +113,7 @@ export function renderCollection(d,host,map){
     const marker=heading.parentElement.previousElementSibling
     marker.textContent=marker.dataset.date
   }
-  if(d.markdown)article.prepend(chapterIndex(article,words,id=>reading.jump(id)))
+  if(d.markdown||d.passages.length>=2)article.prepend(itemIndex(article,passagesById,words,id=>reading.jump(id)))
   host.replaceChildren(article)
   const reading=reader(article,passagesById,map.showPassage,()=>{
     latest=null

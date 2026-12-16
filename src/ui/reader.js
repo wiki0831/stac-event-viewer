@@ -5,7 +5,7 @@ function readerInset(){
   panel??=document.querySelector('#panel')
   return header.offsetHeight+panel.offsetHeight
 }
-export function scrollToPassage(element){
+function scrollToPassage(element){
   window.scrollBy(0,element.getBoundingClientRect().top-readerInset()-24)
 }
 

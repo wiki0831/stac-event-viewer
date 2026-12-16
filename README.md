@@ -34,6 +34,7 @@ Anyone who can reach the dev server can access the entire proxied server. Use a 
 - Select a duration bar or an undated Collection to open it. Select a diamond or map marker to jump to an Item. Numbered groups show nearby dates or shared coordinates.
 - Dated Items without geometry still appear on the timeline. **Follow** moves the map as you read; moving the map yourself turns it off, and pressing it again returns to the passage you are reading.
 - **Previous** and **Next** follow the selected sort order. **Collections** returns to the Collection list.
+- The header picker is always shown. Choose a Collection to open it, or **All** for the overview. The **Collection** tab shows the map and timeline.
 - The **Asset** tab shows supported images across Collections, listing shared images once. Use the header picker to filter by Collection or select **All** to see the full gallery. The tab is disabled when there are no images. The viewer does not render GeoTIFF rasters.
 
 Views are paths that follow the STAC API layout:
