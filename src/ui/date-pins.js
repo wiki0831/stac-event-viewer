@@ -58,7 +58,10 @@ export function datePins(pins,items,open){
       }
       const first=members[0]
       button.style.left=left+'px'
-      button.textContent=members.length===1?'◆':members.length
+      if(members.length===1){
+        button.classList.add('point-pin')
+        button.append(document.createElement('span'))
+      }else button.textContent=members.length
       button.title=members.map(caption).join('\n')
       button.setAttribute('aria-label',members.length===1?caption(first):
         members.length+' items · '+first.start.slice(0,10)+' – '+members.at(-1).start.slice(0,10))

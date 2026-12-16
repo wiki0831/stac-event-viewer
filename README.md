@@ -32,7 +32,7 @@ Anyone who can reach the dev server can access the entire proxied server. Use a 
 - On the Collections overview or inside a Collection, drag the divider between the map and timeline. Drag all the way up to hide the map, or tap the divider to collapse or restore it. With the divider focused, use the up and down arrows to resize, Home to hide, and End to maximize.
 - The tab remembers separate divider positions for the overview and reader, including collapsed maps. Scrolling keeps the chosen height. Reloading the page keeps these preferences.
 - Select a duration bar or an undated Collection to open it. Select a diamond or map marker to jump to an Item. Numbered groups show nearby dates or shared coordinates.
-- Dated Items without geometry still appear on the timeline. **Follow** moves the map as you read. **All locations** fits the mapped locations in view.
+- Dated Items without geometry still appear on the timeline. **Follow** moves the map as you read; moving the map yourself turns it off, and pressing it again returns to the passage you are reading.
 - **Previous** and **Next** follow the selected sort order. **Collections** returns to the Collection list.
 - The **Asset** tab shows supported images across Collections, listing shared images once. Use the header picker to filter by Collection or select **All** to see the full gallery. The tab is disabled when there are no images. The viewer does not render GeoTIFF rasters.
 

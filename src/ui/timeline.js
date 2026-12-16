@@ -32,27 +32,22 @@ function timelineFrame(host,{min,max,label,scrollable=false}){
   const rail=host.querySelector('.rail')
   const range=rail.querySelector('input')
   const cursor=rail.querySelector('i')
-  const output=host.querySelector('output')
+  let output=host.querySelector('output')
   range.min=min
   range.max=max
   range.setAttribute('aria-label',label)
-  let heading
   if(scrollable){
-    // Inside a collection, name the selected passage next to its date.
-    heading=document.createElement('strong')
-    heading.className='passage-title'
-    host.querySelector('.clock').append(heading)
+    // A collection's timeline is the rail alone. The ruler labels the selected passage's date,
+    // and the reader already names it.
+    host.querySelector('.clock').remove()
+    output=null
     const viewport=document.createElement('div')
     viewport.className='item-scroll'
     rail.replaceWith(viewport)
     viewport.append(rail)
   }
-  function display(date,description,position,title){
-    output.textContent=date
-    if(heading){
-      heading.textContent=title
-      heading.title=title
-    }
+  function display(date,description,position){
+    if(output)output.textContent=date
     range.setAttribute('aria-valuetext',description)
     cursor.style.left=position
   }
@@ -78,7 +73,10 @@ function passageTimeline(host,collection,jump){
     if(feature.properties.isInterval){
       pin.className='interval-pin'
       pin.append(document.createElement('span'))
-    }else pin.textContent='◆'
+    }else{
+      pin.className='point-pin'
+      pin.append(document.createElement('span'))
+    }
     pin.title=dates[i]+' · '+feature.properties.title
     pin.setAttribute('aria-label',feature.properties.isInterval?'Date range: '+pin.title:pin.title)
     pin.style.left=position(i)*100+'%'
@@ -86,7 +84,10 @@ function passageTimeline(host,collection,jump){
     band.append(pin)
     return pin
   })
-  let current=-1
+  let current=-1,railWidth=0,widths=new Map(),labels=[],covered=[]
+  // The selected passage's full date. It hides the ruler labels it overlaps.
+  const selectedLabel=document.createElement('span')
+  selectedLabel.className='current'
   function reveal(){
     const pin=pins[current]
     if(!pin)return
@@ -94,13 +95,17 @@ function passageTimeline(host,collection,jump){
     const left=viewport.scrollLeft,width=viewport.clientWidth
     if(x<left+inset || x>left+width-inset)viewport.scrollLeft=x-width/2
   }
+  function place(i,text){
+    const size=widths.get(text)
+    const left=Math.max(0,Math.min(railWidth-size,position(i)*railWidth-size/2))
+    return {left,right:left+size}
+  }
+  // Measure every candidate label together, once per width, before placing any.
   function resize(){
-    const width=rail.clientWidth
-    const spacing=width/passages.length
+    railWidth=rail.clientWidth
+    const spacing=railWidth/passages.length
     rail.style.setProperty('--step',spacing+'px')
-    // Measure candidate labels together before changing any positions.
-    const ticks=[]
-    const samples=new Map()
+    const ticks=[],samples=new Map()
     function sample(text){
       if(samples.has(text))return
       const span=document.createElement('span')
@@ -108,6 +113,8 @@ function passageTimeline(host,collection,jump){
       samples.set(text,span)
     }
     passages.forEach(({properties:{start,isInterval}},i)=>{
+      // Every passage's full date is measured, so the selected one can always be labelled.
+      sample(dates[i])
       if(!start)return
       const short=start.length===4?start:label(month(start))
       const full=isInterval?dates[i]:short
@@ -116,25 +123,47 @@ function passageTimeline(host,collection,jump){
       sample(full)
     })
     ruler.replaceChildren(...samples.values())
-    const widths=new Map()
+    widths=new Map()
     for(const [text,span] of samples)widths.set(text,span.offsetWidth)
-    const visible=[]
+    labels=[]
     let last='',right=-Infinity
     for(const {i,short,full} of ticks){
       const text=widths.get(full)+8>spacing?short:full
       if(text===last)continue
-      const size=widths.get(text)
-      const left=Math.max(0,Math.min(width-size,position(i)*width-size/2))
-      if(left<right+8)continue
-      const tick=document.createElement('span')
-      tick.textContent=text
-      tick.style.left=left+'px'
-      visible.push(tick)
-      right=left+size
+      const label=place(i,text)
+      if(label.left<right+8)continue
+      label.tick=document.createElement('span')
+      label.tick.textContent=text
+      label.tick.style.left=label.left+'px'
+      labels.push(label)
+      right=label.right
       last=text
     }
-    ruler.replaceChildren(...visible)
+    covered=[]
+    ruler.replaceChildren(...labels.map(label=>label.tick),selectedLabel)
+    labelSelected()
     reveal()
+  }
+  // Labels are in order and never overlap, so the ones the selected date covers are adjacent.
+  // Uses the widths measured by resize, so selecting a passage reads no layout.
+  function labelSelected(){
+    for(const label of covered)label.tick.hidden=false
+    covered=[]
+    if(current<0||!widths.size)return
+    const text=dates[current]
+    const {left,right}=place(current,text)
+    selectedLabel.textContent=text
+    selectedLabel.style.left=left+'px'
+    let low=0,high=labels.length
+    while(low<high){
+      const mid=(low+high)>>1
+      if(labels[mid].right+8<=left)low=mid+1
+      else high=mid
+    }
+    for(let i=low;i<labels.length&&labels[i].left<right+8;i++){
+      labels[i].tick.hidden=true
+      covered.push(labels[i])
+    }
   }
   function selectPassage(feature){
     const index=indices.get(feature)
@@ -142,8 +171,9 @@ function passageTimeline(host,collection,jump){
     pins[current]?.removeAttribute('aria-current')
     current=index
     range.value=index
-    display(dates[index],pins[index].title,position(index)*100+'%',feature.properties.title)
+    display(dates[index],pins[index].title,position(index)*100+'%')
     pins[index].setAttribute('aria-current','true')
+    labelSelected()
     reveal()
   }
   range.oninput=()=>selectPassage(passages[+range.value])

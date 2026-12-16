@@ -21,7 +21,8 @@ try{
   }
   async function checkTimelineAlignment(){
     const title=await page.locator('#collection-title').boundingBox()
-    const label=await page.locator('#timeline .clock span').boundingBox()
+    // The overview's clock, or a collection's rail, which has no clock.
+    const label=await page.locator('#timeline > :first-child').boundingBox()
     assert(Math.abs(title.x-label.x)<1,`Title at ${title.x}, timeline at ${label.x}`)
     const tabs=await page.locator('#tabs').boundingBox()
     const track=await page.locator('#timeline > .rail, #timeline > .item-scroll').boundingBox()
@@ -32,6 +33,7 @@ try{
   const timelineLayout=()=>page.locator('#timeline').evaluate(host=>
     ['.clock span','output','.ruler','.item-pins'].map(selector=>{
       const element=host.querySelector(selector)
+      if(!element)return null
       const style=getComputedStyle(element)
       const bounds=element.getBoundingClientRect()
       return [style.fontSize,style.color,style.height,...(selector==='.ruler'?[bounds.right]:[])]
@@ -211,10 +213,12 @@ try{
   await page.locator('#map').click({position:marker})
   await page.locator('.map-choices a').first().click()
   await page.waitForSelector('article')
-  assert.deepEqual(await timelineLayout(),desktopLayout)
-  const dateBox=await page.locator('.clock output').boundingBox()
-  const rulerBox=await page.locator('.ruler').boundingBox()
-  assert.equal(rulerBox.x-dateBox.x-dateBox.width,16)
+  // A collection's timeline is a slimmer rail alone, in the overview's type. The reader
+  // names the passage, and the ruler labels its date.
+  const readerLayout=await timelineLayout()
+  for(const i of [2,3])assert.deepEqual(readerLayout[i].slice(0,2),desktopLayout[i].slice(0,2))
+  assert(parseFloat(readerLayout[2][2])<parseFloat(desktopLayout[2][2]))
+  assert.equal(await page.locator('#timeline .clock').count(),0)
   assert.equal(path(),'/collections/north/items/one')
   assert.equal(await page.locator('.collection-picker').evaluate(el=>el.style.getPropertyValue('--collection-color')),'#3465ab')
   await checkCollectionNav()
@@ -227,11 +231,12 @@ try{
   assert.equal(await page.locator('.item-pins button').count(),2)
   const interval=page.locator('.item-pins .interval-pin')
   assert.equal(await interval.count(),1)
-  assert.equal(await page.locator('.item-pins button').first().innerText(),'◆')
+  assert.equal(await page.locator('.item-pins button').first().getAttribute('class'),'point-pin')
   assert.match(await page.locator('.ruler').innerText(),/Feb 2, 2020 – Feb 6, 2020/)
   await interval.click({position:{x:51,y:15}})
   assert.equal(await interval.getAttribute('aria-current'),'true')
-  assert.equal(await page.locator('.clock output').innerText(),'Feb 2, 2020 – Feb 6, 2020')
+  // The ruler always labels the selected passage with its full date.
+  assert.equal(await page.locator('.ruler .current').innerText(),'Feb 2, 2020 – Feb 6, 2020')
   await page.waitForSelector('[data-passage="one#stop"][aria-current]')
   await page.locator('figure button').click()
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='First day')
@@ -245,7 +250,9 @@ try{
   assert.equal(await page.locator('#viewer-tab').innerText(),'Collections')
   assert.equal(await page.locator('#gallery h2, #count').count(),0)
   assert.equal(await page.locator('#photos .print').count(),1)
-  // The tile shows the Item's thumbnail. View shows the full asset.
+  // The tile shows the Item's thumbnail. View shows the full asset. The tile gets its src
+  // from an IntersectionObserver callback, so wait for it.
+  await page.waitForSelector('.print img[src]')
   assert.match(await page.locator('.print img').getAttribute('src'),/cover-thumb\.png$/)
   await page.locator('.print-actions button').click()
   await page.waitForSelector('dialog[open]')
@@ -289,10 +296,11 @@ try{
   const mobileLayout=await timelineLayout()
   await page.locator('.collection-bar').first().click()
   await page.waitForSelector('article')
-  // On phones the passage title takes the Timeline label's place, keeping one row.
-  assert.deepEqual((await timelineLayout()).slice(1),mobileLayout.slice(1))
-  assert(await page.locator('.clock>span').isHidden())
-  assert.equal(await page.locator('.passage-title').innerText(),'First day')
+  // On phones the ruler matches the overview's, and the pins keep their type at a smaller size.
+  const phoneLayout=await timelineLayout()
+  assert.deepEqual(phoneLayout[2],mobileLayout[2])
+  assert.deepEqual(phoneLayout[3].slice(0,2),mobileLayout[3].slice(0,2))
+  assert.equal(await page.locator('.ruler .current').innerText(),'Jan 2, 2020')
   // A collection opens on both locations. Scrolling starts following the first stop.
   const waitForCenter=lng=>page.waitForFunction(expected=>
     !window.viewer.map.isMoving()&&Math.abs(window.viewer.map.getCenter().lng-expected)<0.001,lng)

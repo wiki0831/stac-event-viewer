@@ -2,13 +2,13 @@ import {markerColors} from './colors.js'
 import {collectionLink} from './navigation.js'
 import {$,isPlainClick} from './dom.js'
 
-// The map, its status line and its Follow and All locations controls.
-const box=$('#map'),controls=$('#controls'),follow=$('#follow'),status=$('#status'),allStops=$('#all-stops')
+// The map, its status line and its Follow control.
+const box=$('#map'),controls=$('#controls'),follow=$('#follow'),status=$('#status')
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const empty={type:'FeatureCollection',features:[]}
 // scripts/test.js reads this live binding through main.js.
 export let map
-let Marker,ready,popup,deferredFit,pendingFit,pointFocus,collection,extent,generation=0
+let Marker,ready,popup,deferredFit,pendingFit,pointFocus,collection,extent,shown,generation=0
 let items=[],visit=()=>{},jump=()=>{}
 const counts=[]
 
@@ -46,11 +46,16 @@ box.addEventListener('wheel',e=>{
   if(collection && !e.ctrlKey)e.stopPropagation()
 },{capture:true,passive:true})
 
-allStops.onclick=()=>{
-  if(!map||!extent)return
-  follow.checked=false
-  fit(extent)
-  status.textContent='All locations'
+// Follow is a toggle button. Moving the map by hand releases it.
+const setFollowing=on=>follow.setAttribute('aria-pressed',String(on))
+export const following=()=>follow.getAttribute('aria-pressed')==='true'
+
+// Following again returns to the passage being read, or to the whole collection at its title.
+follow.onclick=()=>{
+  if(following())return setFollowing(false)
+  setFollowing(true)
+  if(shown)showPassage(shown,true)
+  else if(map&&extent)fit(extent)
 }
 
 function openPopup(lib,lngLat,choices){
@@ -140,7 +145,7 @@ async function init(){
     history.replaceState(history.state,'',collectionLink(collection,passage,point))
     jump(ref)
   })
-  map.on('movestart',e=>{if(e.originalEvent)follow.checked=false})
+  map.on('movestart',e=>{if(e.originalEvent)setFollowing(false)})
   await new Promise(resolve=>map.once('style.load',resolve))
 }
 
@@ -235,7 +240,6 @@ function overview(){
 }
 
 export const closePopup=()=>popup?.remove()
-export const following=()=>follow.checked
 
 // Switch to a collection, or to the overview when d is undefined. Starts loading the map.
 export function setCollection(d){
@@ -244,11 +248,11 @@ export function setCollection(d){
   collection=d
   deferredFit=null
   pointFocus=null
+  shown=null
   const stops=d?locations(d).map(f=>f.geometry):[]
   extent=stops.length>1?{type:'GeometryCollection',geometries:stops}:stops[0]
-  allStops.hidden=!stops.length
-  follow.parentElement.hidden=!d||(!stops.length&&!d.blocks.some(b=>b.kind==='route'))
-  follow.checked=true
+  follow.hidden=!d||(!stops.length&&!d.blocks.some(b=>b.kind==='route'))
+  setFollowing(true)
   status.textContent=''
   mapReady()
 }
@@ -286,6 +290,7 @@ export function focusPoint(id,coordinates){
 }
 
 export function showPassage(passage,explicit){
+  shown=passage
   if(!map?.getSource('items'))return
   if(pointFocus?.id!==passage.id)pointFocus=null
   const filter=['==','ref',passage.id]
@@ -294,7 +299,7 @@ export function showPassage(passage,explicit){
   // The timeline names the passage. The status line is for map messages only.
   status.textContent=''
   cancelAnimationFrame(pendingFit)
-  if(!passage.geometry || (!explicit && !follow.checked))return
+  if(!passage.geometry || (!explicit && !following()))return
   const geometry=pointFocus?{type:'Point',coordinates:pointFocus.coordinates}:passage.geometry
   pendingFit=requestAnimationFrame(()=>fit(geometry))
 }
@@ -303,9 +308,10 @@ export function showPassage(passage,explicit){
 export function showWholeCollection(){
   cancelAnimationFrame(pendingFit)
   pointFocus=null
+  shown=null
   if(!map?.getSource('items'))return
   map.setFilter('active-item',['==','ref',''])
-  if(!extent||!follow.checked)return
+  if(!extent||!following())return
   draw(empty,false)
   status.textContent=''
   fit(extent)

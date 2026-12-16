@@ -102,14 +102,16 @@ article img{max-width:100%;display:block;border:9px solid #fffaf0;box-shadow:1px
 }
 #controls{position:absolute;left:16px;top:12px;max-width:calc(100% - 76px);flex-wrap:wrap;gap:6px}
 #controls>*{border:1px solid var(--ink);border-radius:1px;background:var(--cream);box-shadow:2px 2px 0 #292e2688;font:600 13px var(--type);padding:9px 12px}
-#controls button:hover{background:var(--ink);color:white}
-#controls input{font:inherit;width:1.2em;height:1.2em;margin:0;padding:0;flex:none}
+/* A pressed toggle is dark. Hover only tints, so it never looks pressed. */
+#controls button{color:var(--ink)}
+#controls button:hover{background:#e8dcbc}
+#controls button[aria-pressed=true]{background:var(--ink);color:var(--cream)}
 #status{border:0;box-shadow:none;background:#fff6ded9;font-weight:400}
 #status:empty{display:none}
 #timeline{border-top:2px solid #191c17;display:flex;align-items:center;gap:24px;padding:11px var(--page-inset);background:var(--ink);color:#fff7e6;font-size:14px;min-height:48px}
-#timeline:has(.rail){--labels:clamp(245px,29vw,360px);--tick-height:12px;--ruler-height:36px;gap:0;align-items:flex-start}
+#timeline:has(.rail){--labels:clamp(210px,22vw,300px);--tick-height:12px;--ruler-height:36px;gap:0;align-items:flex-start}
 .clock{display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px;width:var(--labels);flex:none;padding:6px 16px 0 0}
-.clock span{font:bold 10px var(--type);text-transform:uppercase;color:#e6dabe;letter-spacing:2px}
+.clock>span{font:bold 10px var(--type);text-transform:uppercase;color:#e6dabe;letter-spacing:2px}
 .clock output{font:bold 17px var(--type);color:var(--peach)}
 .rail{position:relative;flex:1;min-width:0;--pin-size:30px;--interval-size:64px}
 .ruler{height:var(--ruler-height);background:linear-gradient(90deg,#c9bfa6 1px,transparent 1px) left bottom/var(--year) var(--tick-height) repeat-x,linear-gradient(90deg,#8b907a 1px,transparent 1px) left bottom/calc(var(--year)/4) 5px repeat-x;border-bottom:1px solid #8b907a;overflow:hidden;position:relative}
@@ -182,7 +184,7 @@ article img{max-width:100%;display:block;border:9px solid #fffaf0;box-shadow:1px
   #controls>*{padding:7px 5px;font-size:10px}
   #timeline{padding:8px 4%;gap:10px}
   .clock output{font-size:14px}
-  .clock span{font-size:9px;letter-spacing:1px}
+  .clock>span{font-size:9px;letter-spacing:1px}
   .ruler span{font-size:10px}
   #content{padding-top:18px}
   .collection-nav{font-size:12px;grid-template-columns:1fr minmax(max-content,1fr) 1fr}
@@ -201,22 +203,20 @@ article h2{font:italic bold clamp(27px,3vw,36px)/1.1 Georgia;margin:1.6em 0 .6em
  .chapters ol{columns:1}
 }
 
-@media(max-width:740px){
-  #controls:has(#all-stops:not([hidden])) #status{order:4}
-}
-
 /* Group nearby dates on the ruler, but keep every stop directly accessible. */
 .item-scroll .rail{min-width:calc(var(--items) * (var(--pin-size) + 14px))}
 .item-scroll .rail.has-intervals{min-width:calc(var(--items) * (var(--interval-size) + 12px))}
 .bands.item-pins{height:calc(var(--pin-size) + 6px);position:relative;overflow:visible}
 .item-pins::before{content:'';position:absolute;inset:50% 0 auto;border-top:1px solid #9f967c}
-.bands.item-pins button{position:absolute;z-index:1;top:3px;transform:translateX(-50%);width:var(--pin-size);height:var(--pin-size);margin:0;justify-content:center;border-radius:50%;background:var(--tape);border:1px solid #9f967c;color:var(--label-text,var(--cream));font-size:14px}
+.bands.item-pins button{position:absolute;z-index:1;top:3px;transform:translateX(-50%);width:var(--pin-size);height:var(--pin-size);margin:0;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--tape);border:1px solid #9f967c;color:var(--label-text,var(--cream));font-size:14px}
 .bands.item-pins .group-pin{
   background:radial-gradient(circle,var(--ink) 48%,transparent 51%),conic-gradient(var(--segments))
 }
+/* Drawn rather than a ◆ glyph, whose ink sits off centre in its line box. */
+.point-pin span{width:7px;height:7px;background:currentColor;transform:rotate(45deg)}
 /* Connected endpoints represent one selectable interval in reading order. */
-.bands.item-pins .interval-pin{width:var(--interval-size);border-radius:var(--pin-size);display:flex}
-.interval-pin span{width:36px;height:2px;background:currentColor;position:relative}
+.bands.item-pins .interval-pin{width:var(--interval-size);border-radius:var(--pin-size)}
+.interval-pin span{width:calc(var(--interval-size) - 28px);height:2px;background:currentColor;position:relative}
 .interval-pin span::before,.interval-pin span::after{
   content:"";position:absolute;top:50%;transform:translateY(-50%);
   width:9px;height:9px;border-radius:50%;background:currentColor
@@ -227,16 +227,12 @@ article h2{font:italic bold clamp(27px,3vw,36px)/1.1 Georgia;margin:1.6em 0 .6em
 .bands.item-pins button[aria-current=true]{
   z-index:3;border-color:#171a14;box-shadow:0 0 0 2px var(--highlight)
 }
-#timeline:has(.item-scroll){padding-block:6px}
-/* Space with margins, not column-gap, so the wrapped title row adds no width. */
-#timeline:has(.item-scroll) .clock{align-self:center;padding-top:0;column-gap:0}
-#timeline:has(.item-scroll) .clock>span{margin-right:12px}
-/* contain keeps long titles from widening the column, which would resize the rail. */
-.passage-title{flex-basis:100%;contain:inline-size;font:600 13px/1.3 var(--type);color:var(--cream);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.passage-title:empty{display:none}
-@media(min-width:741px){
-  #timeline:has(.item-scroll) .clock{width:auto;max-width:50%}
-}
+/* A collection's timeline is the rail alone, spanning the page, and slimmer than the overview's. */
+#timeline:has(.item-scroll){display:block;padding-block:4px;--ruler-height:24px;--tick-height:7px}
+#timeline:has(.item-scroll) .rail{--pin-size:26px;--interval-size:54px}
+#timeline:has(.item-scroll) .rail i{top:15px;bottom:0}
+/* The ruler always labels the selected passage with its full date. */
+.ruler span.current{color:var(--peach)}
 .item-scroll{flex:1;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#afa88f var(--ink)}
 /* Item ticks line up with the centers of equally spaced stops. */
 .item-scroll .ruler{--year:var(--step);background-position:calc(var(--step)/2) bottom,left bottom}
@@ -246,12 +242,7 @@ article h2{font:italic bold clamp(27px,3vw,36px)/1.1 Georgia;margin:1.6em 0 .6em
 
 @media(max-width:740px){
   .item-scroll{scrollbar-width:none}
-  /* Phones keep one row: the date stays put and the title takes the label's place. */
-  #timeline:has(.item-scroll) .clock{flex-wrap:nowrap}
-  #timeline:has(.passage-title:not(:empty)) .clock>span{display:none}
-  .passage-title{flex:1 1 0;min-width:0;contain:none;margin-left:10px;font-size:12px}
-  #timeline:has(.item-scroll){padding-block:4px}
-  #controls label{display:flex;align-items:center;gap:5px;white-space:nowrap}
+  #controls button{white-space:nowrap}
   #panel.pinned #controls{width:min(42%,14rem);gap:3px;top:5px;left:5px}
   #panel.pinned #controls>*{padding:4px 6px}
   #panel.pinned #status{line-height:1.1;padding:3px 4px;max-height:30px;overflow:auto}
