@@ -34,6 +34,8 @@ export default defineConfig(({ command, mode }) => ({
   // For a GitHub Pages project site, build with BASE_PATH=/<repo>/.
   base: process.env.BASE_PATH || '/',
   publicDir: false,
+  // maplibre-gl is about 1 MB but loads in its own chunk, after the page is interactive.
+  build: { chunkSizeWarningLimit: 1100 },
   plugins: [
     {
       name: 'font-license',

@@ -69,16 +69,12 @@ function passageTimeline(host,collection,jump){
   const dates=passages.map(passageDate)
   applyColor(band,displayColor(collection))
   const pins=passages.map((feature,i)=>{
+    const {isInterval,title}=feature.properties
     const pin=document.createElement('button')
-    if(feature.properties.isInterval){
-      pin.className='interval-pin'
-      pin.append(document.createElement('span'))
-    }else{
-      pin.className='point-pin'
-      pin.append(document.createElement('span'))
-    }
-    pin.title=dates[i]+' · '+feature.properties.title
-    pin.setAttribute('aria-label',feature.properties.isInterval?'Date range: '+pin.title:pin.title)
+    pin.className=isInterval?'interval-pin':'point-pin'
+    pin.append(document.createElement('span'))
+    pin.title=dates[i]+' · '+title
+    pin.setAttribute('aria-label',isInterval?'Date range: '+pin.title:pin.title)
     pin.style.left=position(i)*100+'%'
     pin.onclick=()=>jump(feature.id)
     band.append(pin)

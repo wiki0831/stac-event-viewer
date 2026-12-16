@@ -112,6 +112,8 @@ function linkedPassage(d,params){
   return id
 }
 
+const collectionModules=()=>[import('./collection.js'),import('./ui/collection-view.js')]
+
 const problem=()=>catalog.warnings.length?'Some catalog resources could not be loaded.':''
 
 async function loadSelected(request){
@@ -120,7 +122,7 @@ async function loadSelected(request){
   if(!cache.has(collection)){
     warnings.textContent='Loading collection…'
     // The Markdown parser and sanitizer load with the first Collection, not with the overview.
-    const loaded=Promise.all([import('./collection.js'),import('./ui/collection-view.js'),catalog.loadItems(collection)])
+    const loaded=Promise.all([...collectionModules(),catalog.loadItems(collection)])
     cache.set(collection,loaded.then(([{loadCollection},view])=>{
       renderCollection=view.renderCollection
       return loadCollection(collection)
@@ -181,11 +183,17 @@ async function render(jump=false){
   }else results.textContent=collections.length?'':'No collections found.'
   if(!await mapView.drawView()||token!==version||!d)return
   reading?.track()
-  const current=d.passages?.find(f=>f.id===$('[data-passage][aria-current]')?.dataset.passage)
+  const active=$('[data-passage][aria-current]')?.dataset.passage
+  const current=active&&d.passages.find(f=>f.id===active)
   if(current)showPassage(current,false)
 }
 
 async function start(){
+  // Download code the first view needs while the catalog loads, instead of after it.
+  // Failures are ignored here: the real load retries and reports them. The Asset view has no map.
+  const route=currentRoute()
+  if(!route.assets)mapView.loadLibrary().catch(()=>{})
+  if(route.collection)Promise.all(collectionModules()).catch(()=>{})
   try{await load()}catch(e){
     console.error(e)
     results.textContent=e instanceof CollectionLimitError?e.message:'Catalog unavailable.'

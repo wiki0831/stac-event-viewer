@@ -71,15 +71,20 @@ async function* children(parent,items,warnings,requests=new Map()){
       }
     }catch{warnings.push(bundle.href)}
   }
-  // Stop discovery at the collection limit without crawling the remaining links.
   const urls=[...new Set([...links.map(l=>l.href),...records.keys()])]
-  for(let i=0;i<urls.length;i+=8){
-    const rows=await Promise.all(urls.slice(i,i+8).map(async url=>{
-      if(records.has(url))return records.get(url)
-      if(!requests.has(url))requests.set(url,documentAt(url))
-      try{return await requests.get(url)}catch{warnings.push(url)}
-    }))
-    for(const row of rows)if(row)yield row
+  async function fetchRow(url){
+    if(records.has(url))return records.get(url)
+    if(!requests.has(url))requests.set(url,documentAt(url))
+    try{return await requests.get(url)}catch{warnings.push(url)}
+  }
+  // Keep up to 8 requests in flight and yield rows in link order, so one slow document
+  // does not hold back the next batch. A consumer that stops at the collection limit
+  // leaves at most 8 requests behind instead of crawling the remaining links.
+  const inFlight=urls.slice(0,8).map(fetchRow)
+  for(let i=0;i<urls.length;i++){
+    if(i+8<urls.length)inFlight.push(fetchRow(urls[i+8]))
+    const row=await inFlight[i]
+    if(row)yield row
   }
 }
 

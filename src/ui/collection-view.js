@@ -6,10 +6,10 @@ import {reader,scrollToPassage,atCollectionTitle} from './reader.js'
 
 const sanitizeOptions={USE_PROFILES:{html:true},FORBID_TAGS:['style','form','input','button'],FORBID_ATTR:['style','id','class','srcset']}
 
-function markdownPart(chunk,base){
+function markdownPart(tokens,base){
   // A template is inert: images load only after their URLs are resolved and they are marked lazy.
   const template=document.createElement('template')
-  template.innerHTML=purify.sanitize(marked.parse(chunk),sanitizeOptions)
+  template.innerHTML=purify.sanitize(marked.parser(tokens),sanitizeOptions)
   for(const img of template.content.querySelectorAll('img')){
     try{img.loading='lazy';img.src=resolveHref(img.getAttribute('src'),base)}catch{img.replaceWith('Image unavailable')}
   }
@@ -95,9 +95,9 @@ export function renderCollection(d,host,map){
   const article=document.createElement('article')
   const passagesById=new Map(d.passages.map(passage=>[passage.id,passage]))
   let words=0,latest,disposed=false
-  for(const {kind,asset,key,chunk} of d.blocks){
+  for(const {kind,asset,key,tokens} of d.blocks){
     if(kind==='markdown'){
-      const part=markdownPart(chunk,d.md)
+      const part=markdownPart(tokens,d.md)
       words+=part.textContent.match(/\S+/g)?.length||0
       article.append(part)
     }else if(kind==='passage'){

@@ -11,10 +11,12 @@ export async function loadCollection(collection){
   // passageIds maps an Item ID, feature ID or passage ID to the passage that shows it.
   const itemByPassage=new Map(),passageIds=new Map()
   const blocks=[],entries=[],used=new Set(),placed=new Set()
-  let chunk=''
+  // Keep the lexed tokens: re-parsing each chunk's text would lose reference link
+  // definitions that sit in another chunk, usually at the end of the file.
+  let tokens=[]
   function flush(){
-    if(chunk.trim())blocks.push({kind:'markdown',chunk})
-    chunk=''
+    if(tokens.some(token=>token.type!=='space'))blocks.push({kind:'markdown',tokens})
+    tokens=[]
   }
   function addPassage({item,stop}){
     placed.add(item)
@@ -28,8 +30,8 @@ export async function loadCollection(collection){
     if(!passageIds.has(item.id)||!stop)passageIds.set(item.id,id)
     const p=stop?.properties||{}
     entries.push({id,title:p.title||item.title,geometry:stop?stop.geometry:item.geometry,
-      start_datetime:p.datetime||p.start_datetime||item.start,
-      end_datetime:p.datetime||p.end_datetime||item.end})
+      from:p.datetime||p.start_datetime||item.start,
+      to:p.datetime||p.end_datetime||item.end})
     blocks.push({kind:'passage',key:id})
   }
   // Only isolated links become stops. Inline links remain part of the prose.
@@ -56,7 +58,7 @@ export async function loadCollection(collection){
         continue
       }
     }
-    chunk+=token.raw
+    tokens.push(token)
   }
   flush()
   for(const item of items)if(!placed.has(item))addPassage({item})

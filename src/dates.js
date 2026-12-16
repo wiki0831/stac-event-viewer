@@ -21,8 +21,7 @@ export function period({start,end,passages}){
 
 // Build a GeoJSON Feature with display dates for each reader passage.
 export function passageFeatures(entries){
-  return entries.map(({id,title,geometry=null,...time})=>{
-    const from=time.start_datetime||time.datetime,to=time.end_datetime||time.datetime
+  return entries.map(({id,title,geometry=null,from,to})=>{
     const startTime=Date.parse(from),endTime=Date.parse(to)
     if(!(startTime<=endTime))return {type:'Feature',id,geometry,properties:{title}}
     let start=from.slice(0,10),end=to.slice(0,10)

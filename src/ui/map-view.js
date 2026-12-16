@@ -77,11 +77,11 @@ function openPopup(lib,lngLat,choices){
   popup=new lib.Popup({offset:12}).setLngLat(lngLat).setDOMContent(links).addTo(map)
 }
 
-async function loadLibrary(){
-  const {default:lib}=await import('maplibre-gl')
-  await import('maplibre-gl/dist/maplibre-gl.css')
-  return lib
-}
+// The library and its styles download together. main.js starts this while the catalog loads.
+let library
+export const loadLibrary=()=>library??=Promise.all([import('maplibre-gl'),import('maplibre-gl/dist/maplibre-gl.css')])
+  .then(([{default:lib}])=>lib)
+  .catch(error=>{library=null;throw error})
 
 // The muted OpenStreetMap base shared by the main map and the asset locator.
 const tileSource={

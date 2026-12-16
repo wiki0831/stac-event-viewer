@@ -119,7 +119,7 @@ try{
       {rel:'data',href:'collections.json'},{rel:'child',href:'north/collection.json'},
       {rel:'child',href:'south/collection.json'}]},
     '/collections.json':{collections:[first,second,{type:'Collection',id:'no-story',links:[{rel:'self',href:'other.json'}]}]},
-    '/north/story.md':'Field notes. [Source](../source.html)\n\n[Start](one.json)\n\n## First chapter\n\n![Cover](cover.png)\n\n[Stop](stops.geojson#/features/0)\n\n## Second chapter\n\n<script>window.unsafe=true</script>',
+    '/north/story.md':'Field notes. [Source](../source.html) and [notes][n].\n\n[Start](one.json)\n\n## First chapter\n\n![Cover](cover.png)\n\n[Stop](stops.geojson#/features/0)\n\n## Second chapter\n\n<script>window.unsafe=true</script>\n\n[n]: ../notes.html',
     '/north/items.geojson':{type:'FeatureCollection',features:[{
       type:'Feature',id:'one',links:[{rel:'self',href:'one.json'}],
       properties:{datetime:'2020-01-02T00:00:00Z',title:'First day'},
@@ -226,6 +226,8 @@ try{
   assert(!requests.includes('/south/story.md'))
   assert(!requests.includes('/north/one.json'))
   assert.equal(await page.locator('article a').first().getAttribute('href'),'https://example.org/source.html')
+  // A reference link resolves even though its definition ends the file, after other passages.
+  assert.equal(await page.locator('article a[href="https://example.org/notes.html"]').count(),1)
   assert.equal(await page.locator('article script,.item-details,#preview-controls').count(),0)
   assert.equal(await page.locator('[data-passage]').count(),2)
   assert.equal(await page.locator('.item-pins button').count(),2)
