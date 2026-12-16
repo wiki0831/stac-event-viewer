@@ -22,7 +22,7 @@ export function currentStory(stories){
   const id=params.get('story')
   if(!id)return
   return stories.find(s=>s.id===id)||
-    stories.find(s=>s.markdown.key===id&&(!params.has('collections')||s.url===params.get('collections')))
+    stories.find(s=>s.markdown?.key===id&&(!params.has('collections')||s.url===params.get('collections')))
 }
 
 export function setupNavigation(render){

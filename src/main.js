@@ -26,7 +26,7 @@ $('#map').addEventListener('wheel',event=>{
 
 let visit
 function showCollection(collection){
- const title=collection.title?.trim()||collection.id||'STAC Story Viewer'
+ const title=collection.title?.trim()||collection.id||'STAC Collection Viewer'
  const description=collection.description||''
  document.title=title
  $('#collection-title').textContent=title
@@ -36,7 +36,7 @@ function showCollection(collection){
 let gallery,sorter,requestId=0
 const cache=new Map()
 async function load(){
- $('#results').textContent='Loading stories…'
+ $('#results').textContent='Loading collections…'
  const catalog=await loadCatalog(catalogURL())
  stories=catalog.stories
  sorter=timelineSort(stories,()=>gallery.updateLinks())
@@ -67,8 +67,8 @@ async function init(){
  {id:'paper',type:'background',paint:{'background-color':'#e6e4dc'}},
  {id:'tiles',type:'raster',source:'tiles',paint:{'raster-saturation':-0.57,'raster-contrast':-0.06}},
  {id:'line',type:'line',source:'tracks',filter:['==','$type','LineString'],paint:{'line-width':5,'line-color':'#dc542c'}},
- {id:'event-area',source:'events',type:'fill',filter:['==','$type','Polygon'],paint:{'fill-color':'#b9441e','fill-opacity':0.2}},
- {id:'event-line',source:'events',type:'line',filter:['!=','$type','Point'],paint:{'line-width':4,'line-color':'#a33b1d'}},
+ {id:'event-area',source:'events',type:'fill',filter:['==','$type','Polygon'],paint:{'fill-color':['get','color'],'fill-opacity':0.2}},
+ {id:'event-line',source:'events',type:'line',filter:['!=','$type','Point'],paint:{'line-width':4,'line-color':['get','color']}},
  {id:'event-point',source:'events',type:'circle',filter:['==','$type','Point'],paint:{
    'circle-color':['get','color'],
    'circle-stroke-color':['get','outline'],'circle-stroke-width':3,
@@ -99,7 +99,7 @@ async function init(){
        storyPopup?.remove()
        const links=document.createElement('nav')
        links.className='map-stories'
-       links.setAttribute('aria-label','Events at this location')
+       links.setAttribute('aria-label','Items at this location')
        for(const {story,event} of choices){
          const link=document.createElement('a')
          link.textContent=event.title+' · '+story.title
@@ -196,7 +196,7 @@ function overview(){
  map.getSource('events').setData({...empty,features})
  draw(empty,false)
  if(features.length)fit({...empty,features})
- $('#status').textContent=features.length?'':'No mapped stories'
+ $('#status').textContent=features.length?'':'No mapped items'
 }
 function showEvent(feature,explicit){
  dial?.selectEvent(feature)
@@ -304,7 +304,7 @@ function renderStory(d,token){
      })
      index.append(list)
    }else index.append(time)
-   article.prepend(index)
+   if(d.markdown)article.prepend(index)
  }
  reading=reader(article,d.events,showEvent)
  article.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.replaceWith('Image unavailable')},true)
@@ -353,7 +353,7 @@ async function render(jumpToStory=false){
  $('#warnings').textContent=problem
  if(story){
    if(!cache.has(story)){
-     $('#warnings').textContent='Loading story…'
+     $('#warnings').textContent='Loading collection…'
      cache.set(story,loadStory(story).catch(error=>{
        cache.delete(story)
        throw error
@@ -362,11 +362,11 @@ async function render(jumpToStory=false){
    try{
      d=await cache.get(story)
      if(request!==requestId)return
-     $('#warnings').textContent=d.warnings.length?'Some story assets could not be loaded.':''
+     $('#warnings').textContent=d.warnings.length?'Some collection assets could not be loaded.':''
    }catch(error){
      if(request!==requestId)return
      console.error(error)
-     $('#warnings').textContent='Could not load this story. Select it again to retry.'
+     $('#warnings').textContent='Could not load this collection. Select it again to retry.'
    }
  }
  document.title=d?d.title+' · '+$('#collection-title').textContent:$('#collection-title').textContent
@@ -405,7 +405,7 @@ async function render(jumpToStory=false){
    const eventId=d.passages.get(params.get('event'))
    const found=photo&&reading.jumpPhoto(photo)
    if(!found&&eventId)reading.jump(eventId)
- }else results.textContent=stories.length?'':'No Markdown stories found.'
+ }else results.textContent=stories.length?'':'No collections found.'
  try{
    await ready
    if(token!==version)return

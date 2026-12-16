@@ -21,8 +21,9 @@ try{
     assets:{essay:{href:id+'/story.md',type:'text/markdown'}}
   })
   const first=story('north','Northbound'),second=story('south','Southbound')
-  first.vehicle={year:2012,displacement_cc:49,color:'#ff0000'}
-  second.vehicle={year:2004,displacement_cc:883,color:'#0066ff'}
+  first.color='#3465ab'
+  first.display={color:'#ffffff'}
+  second.category={color:'#fa8702'}
   second.extent.temporal.interval=[['2020-05-01T00:00:00Z',null]]
   first.links.push({rel:'items',href:'north/items.geojson'},{rel:'item',href:'north/one.json'},
     {rel:'preview',href:'north/cover.png'})
@@ -67,7 +68,7 @@ try{
   assert.deepEqual(requests.sort(),['/catalog.json','/collections.json','/north/items.geojson','/south/items.geojson'])
   assert.equal(await page.locator('.event-pins button').count(),2)
   await page.locator('.event-pins button').first().click()
-  assert.equal(await page.locator('.event-list strong').first().innerText(),'2 events')
+  assert.equal(await page.locator('.event-list strong').first().innerText(),'2 items')
   assert.equal(await page.locator('.event-list section button').count(),3)
   await page.keyboard.press('Escape')
   assert.equal(await page.locator('.event-bar').count(),2)
@@ -83,18 +84,22 @@ try{
   }
   assert.equal(requests.length,4)
   await page.waitForFunction(()=>Number(document.querySelector('#map').dataset.visibleEvents)>0)
-  const point=await page.evaluate(async()=>{
+  assert.deepEqual(await page.locator('.event-bar').evaluateAll(bars=>
+    bars.map(bar=>bar.style.getPropertyValue('--tape'))),['#3465ab','#fa8702'])
+  const {point,colors}=await page.evaluate(async()=>{
     const {map}=await import(document.querySelector('script[src*="main.js"]').src)
     const features=map.getSource('events')
     const data=await features.getData()
-    return data.features.map(f=>f.geometry)
+    return {point:data.features.map(f=>f.geometry),colors:data.features.map(f=>f.properties.color)}
   })
+  assert.deepEqual(colors,['#3465ab','#fa8702'])
   assert.deepEqual(point,[{type:'Point',coordinates:[11,22]},{type:'Point',coordinates:[11,22]}])
   await page.click('#map')
   await page.locator('.map-stories a').first().click()
   await page.waitForSelector('article')
   assert.equal(new URL(page.url()).searchParams.get('story'),'north')
   assert.equal(new URL(page.url()).searchParams.get('event'),'one')
+  assert.equal(await page.locator('#event-nav').evaluate(el=>el.style.getPropertyValue('--event-color')),'#3465ab')
   assert.equal(requests.filter(p=>p==='/north/items.geojson').length,1)
   assert(!requests.includes('/south/story.md'))
   assert(!requests.includes('/north/one.json'))
@@ -138,12 +143,12 @@ try{
   assert.equal(await page.locator('#event-nav select').inputValue(),'/'+new URL(page.url()).search)
   assert.equal(new URL(page.url()).searchParams.get('sortby'),'start')
   docs['/collections.json'].links=[{rel:'http://www.opengis.net/def/rel/ogc/1.0/sortables',href:'sortables.json'}]
-  docs['/sortables.json']={type:'object',properties:{'vehicle.year':{title:'Model year',type:'integer'}}}
-  await page.goto(base+'catalog.json&sortby=vehicle.year')
+  docs['/sortables.json']={type:'object',properties:{'custom.year':{title:'Model year',type:'integer'}}}
+  await page.goto(base+'catalog.json&sortby=custom.year')
   await sort.waitFor()
   assert.equal(await topTitle(),'Northbound')
   assert.equal(await sort.locator('option:checked').innerText(),'Catalog order')
-  assert.equal(await sort.locator('option[value="vehicle.displacement_cc"]').count(),0)
+  assert.equal(await sort.locator('option[value="custom.year"]').count(),0)
   await page.goto(base+'catalog.json&story=north&event=one%23stop')
   await page.waitForSelector('[data-event="one#stop"][aria-current]')
   await page.goto(base+'catalog.json&story=north&moment=stop')
@@ -171,6 +176,27 @@ try{
   await page.goto(base+'plain.json')
   await page.locator('.event-bar').click()
   await page.getByText('Another journey.').waitFor()
+  // A static Collection with no story, custom properties or bundles.
+  docs['/rain/collection.json']={
+    type:'Collection',stac_version:'1.0.0',id:'rain',license:'CC0-1.0',extent:first.extent,
+    description:'Daily **rainfall**. [Notes](notes.html)',
+    links:[{rel:'item',href:'station.json'}]
+  }
+  docs['/rain/station.json']={
+    type:'Feature',stac_version:'1.0.0',id:'gauge',links:[],bbox:[11,22,11,22],
+    properties:{datetime:'2020-04-01T00:00:00Z',title:'Station A'},
+    geometry:{type:'Point',coordinates:[11,22]},assets:{grid:{href:'rain.tif',type:'image/tiff'}}
+  }
+  await page.goto(base+'rain/collection.json')
+  await page.waitForFunction(()=>Number(document.querySelector('#map').dataset.visibleEvents)>0)
+  assert.equal(await page.locator('.event-pins button').count(),1)
+  await page.locator('.event-bar').click()
+  await page.waitForSelector('article [data-event="gauge"]')
+  assert.equal(await page.locator('article strong').innerText(),'rainfall')
+  assert.equal(await page.locator('article a').getAttribute('href'),'https://example.org/rain/notes.html')
+  assert.match(await page.locator('article').innerText(),/Station A/i)
+  await page.goto(base+'rain/collection.json&story=missing')
+  await page.waitForSelector('.event-bar')
   docs['/catalog.json'].links=[{rel:'data',href:'collections.json'}]
   docs['/collections.json'].collections=Array.from({length:50},(_,i)=>story('s'+i,'Story '+i))
   await page.goto(base+'catalog.json')

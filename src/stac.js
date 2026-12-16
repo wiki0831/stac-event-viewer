@@ -74,6 +74,18 @@ export class CollectionLimitError extends Error {
   constructor(){super('This catalog exceeds the limit of 50 collections. Open a smaller catalog.')}
 }
 
+function collectionColor(doc){
+  const valid=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)
+  if(valid(doc.color))return doc.color
+  // Accept one unambiguous metadata color without assuming a domain schema.
+  const colors=new Set()
+  for(const [key,value] of Object.entries(doc)){
+    const color=key.endsWith(':color')?value:value?.color
+    if(valid(color))colors.add(color.toLowerCase())
+  }
+  if(colors.size===1)return colors.values().next().value
+}
+
 export async function loadCatalog(entry){
   const root=await documentAt(resolveHref(String(entry)))
   const stories=[],warnings=[],seen=new Set(),ids=new Set()
@@ -85,17 +97,15 @@ export async function loadCatalog(entry){
     if(doc.type==='Collection'){
       if(++count>50)throw new CollectionLimitError()
       const markdown=assets.find(a=>a.kind==='markdown')
-      if(markdown){
-        const [from,to]=doc.extent?.temporal?.interval?.[0]||[]
-        const id=ids.has(doc.id)?url:doc.id||url
-        ids.add(id)
-        const preview=links.find(l=>l.rel==='preview'&&kind(l)==='image')||assets.find(a=>a.kind==='image')
-        stories.push({
-          id,title:doc.title||markdown.title||doc.id,url,source:row,markdown,preview,
-          start:from?.slice(0,10),end:to===null ? null : to?.slice(0,10),color:doc.vehicle?.color,
-          items:[],events:[]
-        })
-      }
+      const [from,to]=doc.extent?.temporal?.interval?.[0]||[]
+      const id=ids.has(doc.id)?url:doc.id||url
+      ids.add(id)
+      const preview=links.find(l=>l.rel==='preview'&&kind(l)==='image')||assets.find(a=>a.kind==='image')
+      stories.push({
+        id,color:collectionColor(doc),title:doc.title||markdown?.title||doc.id,url,source:row,markdown,preview,
+        start:from?.slice(0,10),end:to===null ? null : to?.slice(0,10),
+        items:[],events:[]
+      })
     }
     if(doc.type==='Catalog'||doc.type==='Collection'){
       for await(const child of children(row,false,warnings))await discover(child)
@@ -138,7 +148,7 @@ export async function loadCatalog(entry){
 
 export async function storyData(story){
   const warnings=[]
-  const body=await read(story.markdown.href,false)
+  const body=story.markdown ? await read(story.markdown.href,false) : story.source.doc.description||''
   const events=story.items,photos=story.photos.map(p=>({...p})),routes=[],targets=new Map()
   for(const event of events){
     const {url,assets}=event

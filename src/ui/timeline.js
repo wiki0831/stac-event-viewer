@@ -11,10 +11,10 @@ const label = m => new Date(Date.UTC(1970, m-1970*12, 1)).toLocaleDateString('en
 // Event order keeps stops with overlapping or approximate dates independently selectable.
 function eventTimeline(host,story,jump){
   const events=story.events
-  host.innerHTML=`<div class="clock"><span>Events</span><output></output></div>
+  host.innerHTML=`<div class="clock"><span>Items</span><output></output></div>
     <div class="event-scroll"><div class="rail">
       <div class="ruler"></div>
-      <input type="range" aria-label="Story event" min="0" max="${events.length-1}">
+      <input type="range" aria-label="Collection item" min="0" max="${events.length-1}">
       <div class="bands event-pins"></div><i></i>
     </div></div>`
   const viewport=host.querySelector('.event-scroll')
@@ -102,7 +102,7 @@ export function timeline(host, stories, selected, open, jump, events, sorter){
   }))
   const dated=events.filter(e=>Number.isFinite(Date.parse(e.start))).sort((a,b)=>a.start.localeCompare(b.start))
   if (!spans.length&&!dated.length) {
-    host.textContent = stories.length ? 'Stories' : ''
+    host.textContent = stories.length ? 'Collections' : ''
     sorter.mount(host,()=>{
       host.querySelectorAll('button').forEach(b=>b.remove())
       addUndated(host)

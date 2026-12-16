@@ -4,6 +4,7 @@ import {eventsFor} from './events.js'
 
 export async function loadStory(story){
   const {body,events,photos,routes,targets,warnings}=await storyData(story)
+  const md=story.markdown?.href||story.url
   const images=new Map(photos.map(p=>[p.href,p]))
   const blocks=[],entries=[],used=new Set(),placed=new Set(),passages=new Map()
   let chunk=''
@@ -31,7 +32,7 @@ export async function loadStory(story){
     const inline=token.type==='paragraph'&&token.tokens.length===1&&token.tokens[0]
     if(inline?.href){
       let href
-      try{href=resolveHref(inline.href,story.markdown.href)}catch{}
+      try{href=resolveHref(inline.href,md)}catch{}
       const target=inline.type==='link'&&targets.get(href)
       if(target){
         flush()
@@ -55,5 +56,5 @@ export async function loadStory(story){
   flush()
   for(const event of events)if(!placed.has(event))addEvent({event})
   for(const asset of routes)blocks.push({kind:'route',asset})
-  return {...story,md:story.markdown.href,blocks,passages,events:eventsFor(entries),photos,warnings}
+  return {...story,md,blocks,passages,events:eventsFor(entries),photos,warnings}
 }

@@ -15,7 +15,7 @@ export function datePins(rail,events,open){
 
   function choose(group){
     const list=dialog.querySelector('section')
-    dialog.querySelector('strong').textContent=group.length===1?'Choose a story':group.length+' events'
+    dialog.querySelector('strong').textContent=group.length===1?'Choose a collection':group.length+' items'
     list.replaceChildren()
     for(const event of group)for(const story of event.stories){
       const option=document.createElement('button')
@@ -60,7 +60,7 @@ export function datePins(rail,events,open){
       button.textContent=members.length===1?'◆':members.length
       button.title=members.map(caption).join('\n')
       button.setAttribute('aria-label',members.length===1?caption(first):
-        members.length+' events · '+first.start.slice(0,10)+' – '+members.at(-1).start.slice(0,10))
+        members.length+' items · '+first.start.slice(0,10)+' – '+members.at(-1).start.slice(0,10))
       if(members.length>1||first.stories.length>1){
         button.setAttribute('aria-haspopup','dialog')
         button.onclick=()=>choose(members)
