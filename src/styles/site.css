@@ -28,29 +28,27 @@ header .wrap{padding:18px 0;justify-content:space-between;gap:24px}
 #content{padding:28px 0 90px}
 #detail:not(:empty),#results:has(article){max-width:700px;margin:auto}
 #event-nav{
-  background:#20251f;color:#fff6de;border-top:1px solid #ffffff24;
-  justify-content:center;padding:5px 5%;gap:12px;font:bold 14px var(--type)
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 8px;padding:6px 4%;
+  background:#20251f;color:#fff6de;border-top:1px solid #ffffff24;font:bold 14px var(--type)
 }
-#event-nav a{min-height:40px;padding:0 14px;white-space:nowrap;border-radius:5px}
+#event-nav a{min-height:44px;padding:0 4px;justify-content:center;gap:6px;white-space:nowrap;border-radius:5px}
+#event-nav [data-archive]{color:#ffbc87}
 #event-nav a[href]:hover,#event-nav a:focus-visible{background:#ffffff12;color:#ffbc87}
 #event-nav [aria-disabled]{opacity:.4}
-#event-nav a:last-child{margin-left:10px;position:relative}
-#event-nav a:last-child::before{content:"";position:absolute;left:-10px;height:20px;border-left:1px solid #fff6de45}
-#event-nav svg{color:#ffb583}
-.event-picker strong{display:none}
-.event-picker{position:relative;min-width:0;flex:1;max-width:520px}
+.event-picker{position:relative;min-width:0;grid-column:1/-1}
 .event-picker::before,.event-picker::after,#event-nav a[rel]::before{
   content:"";pointer-events:none;display:block;width:8px;height:8px;
   border:solid #ffb583;border-width:0 2px 2px 0;transform:rotate(135deg)
 }
 #event-nav a[rel=next]::before{order:1;transform:rotate(-45deg)}
-.event-picker::before,.event-picker::after{position:absolute;top:50%;right:15px;transform:translateY(-70%) rotate(45deg)}
-.event-picker::before{left:14px;width:11px;height:11px;border:1px solid #fff6deb3;border-radius:50%;background:var(--event-color);transform:translateY(-50%)}
+.event-picker::before,.event-picker::after{position:absolute;top:50%;right:9px;width:6px;height:6px;transform:translateY(-70%) rotate(45deg)}
+.event-picker::before{z-index:1;left:7px;width:9px;height:9px;border:1px solid #fff6deb3;border-radius:50%;background:var(--event-color);transform:translateY(-50%)}
+.event-picker strong{display:flex;text-wrap:balance;align-items:center;min-height:40px;padding:4px 24px;line-height:1.3;overflow-wrap:anywhere;background:#343b31;border-radius:6px}
 .event-picker select{
-  display:block;width:100%;height:38px;appearance:none;color-scheme:dark;cursor:pointer;
-  background:#343b31;color:inherit;border:1px solid #fff6de50;border-radius:6px;
-  padding:0 36px;font:inherit;text-overflow:ellipsis
+  position:absolute;inset:0;width:100%;height:100%;appearance:none;color-scheme:dark;cursor:pointer;
+  color:transparent;background:transparent;border:1px solid #fff6de50;border-radius:6px;font:inherit;font-size:16px
 }
+.event-picker option{color:#fff6de;background:#343b31}
 .event-picker select:hover,.event-picker select:focus-visible{border-color:#ffb583}
 #event-nav :focus-visible{outline:2px solid #ffb583;outline-offset:1px}
 #detail h2{margin:0 0 8px;overflow-wrap:anywhere}
@@ -147,19 +145,7 @@ article img{max-width:100%;display:block;border:9px solid #fffaf0;box-shadow:1px
   .clock span{font-size:9px;letter-spacing:1px}
   .ruler span{font-size:10px}
   #content{padding-top:18px}
-  #event-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:6px 4%;gap:4px 8px;font-size:12px}
-  #event-nav svg,#event-nav a:last-child::before{display:none}
-  #event-nav a{min-height:44px;padding:0 4px;justify-content:center;gap:6px}
-  #event-nav a[rel=prev]{grid-column:1;grid-row:2}
-  #event-nav a[rel=next]{grid-column:3;grid-row:2}
-  #event-nav a:last-child{grid-column:2;grid-row:2;margin:0;color:#ffbc87}
-  .event-picker{grid-column:1/-1;grid-row:1;max-width:none}
-  .event-picker strong{display:flex;text-wrap:balance;align-items:center;min-height:40px;padding:4px 24px;line-height:1.3;overflow-wrap:anywhere;background:#343b31;border-radius:6px}
-  .event-picker select{position:absolute;inset:0;height:100%;color:transparent;background:transparent;font-size:16px}
-  .event-picker option{color:#fff6de;background:#343b31}
-  .event-picker::before{z-index:1}
-  .event-picker::before{left:7px;width:9px;height:9px}
-  .event-picker::after{right:9px;width:6px;height:6px}
+  #event-nav{font-size:12px}
 }
 
 article h2{font:italic bold clamp(27px,3vw,36px)/1.1 Georgia;margin:1.6em 0 .6em;letter-spacing:-1px}

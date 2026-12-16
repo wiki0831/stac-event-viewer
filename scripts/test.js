@@ -8,6 +8,14 @@ let browser
 try{
   browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
   const page=await browser.newPage()
+  async function checkCollectionNav(){
+    const [picker,prev,overview,next]=await Promise.all(
+      ['select','[rel=prev]','[data-archive]','[rel=next]'].map(selector=>
+        page.locator('#event-nav '+selector).boundingBox()))
+    assert(picker.y+picker.height<=prev.y)
+    assert(prev.y===overview.y && overview.y===next.y)
+    assert(prev.x<overview.x && overview.x<next.x)
+  }
   page.setDefaultTimeout(12000)
   const errors=[],requests=[]
   page.on('pageerror',e=>errors.push(e.message))
@@ -109,6 +117,7 @@ try{
   assert.equal(new URL(page.url()).searchParams.get('story'),'north')
   assert.equal(new URL(page.url()).searchParams.get('event'),'one')
   assert.equal(await page.locator('#event-nav').evaluate(el=>el.style.getPropertyValue('--event-color')),'#3465ab')
+  await checkCollectionNav()
   assert.equal(requests.filter(p=>p==='/north/items.geojson').length,1)
   assert(!requests.includes('/south/story.md'))
   assert(!requests.includes('/north/one.json'))
@@ -155,6 +164,7 @@ try{
   await page.reload()
   await page.waitForSelector('article')
   assert.equal(await page.locator('#event-nav select').inputValue(),'/'+new URL(page.url()).search)
+  await checkCollectionNav()
   assert.equal(new URL(page.url()).searchParams.get('sortby'),'start')
   docs['/collections.json'].links=[{rel:'http://www.opengis.net/def/rel/ogc/1.0/sortables',href:'sortables.json'}]
   docs['/sortables.json']={type:'object',properties:{'custom.year':{title:'Model year',type:'integer'}}}

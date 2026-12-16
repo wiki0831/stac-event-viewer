@@ -21,6 +21,12 @@ You can also set `VITE_STAC_CATALOG` in an ignored `.env.local` file and restart
 
 Serve the catalog over HTTP(S). For a separate host such as R2, allow cross-origin reads from the viewer’s origin. Keep the relative file structure intact. The map uses OpenStreetMap tiles and requires WebGL.
 
+### Test on a phone
+
+Keep the catalog server running. On a trusted Wi-Fi network, run `npm run dev:phone` and open Vite’s **Network** URL on the phone without a `?catalog=` override. For a local HTTP `VITE_STAC_CATALOG`, this mode proxies the configured server through `/_catalog/`. Use relative links for catalog files and assets.
+
+Anyone who can reach the dev server can access the entire proxied server. Use a dedicated catalog preview server and stop Vite with Ctrl+C when finished. Normal development and production builds do not enable this proxy.
+
 ## Browse Collections
 
 - Select **Hide map** to give the timeline or Collection more room. **Show map** restores the map. The choice stays in effect as you browse until you reload.
