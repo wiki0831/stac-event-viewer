@@ -78,14 +78,23 @@ try{
   assert.deepEqual(await sort.locator('option').evaluateAll(options=>options.map(o=>o.value)),
     ['','-start','start','end','-end','-duration','duration'])
   for(const [key,expected] of [['-start','Southbound'],['start','Northbound'],['end','Northbound'],
-    ['-end','Northbound'],['-duration','Southbound'],['duration','Northbound'],['','Northbound']]){
+    ['-end','Southbound'],['-duration','Southbound'],['duration','Northbound'],['','Northbound']]){
     await sort.selectOption(key)
     assert.equal(await topTitle(),expected)
+    if(key==='-end')assert.match(await page.locator('.event-bar small').first().innerText(),/Present/i)
   }
   assert.equal(requests.length,4)
   await page.waitForFunction(()=>Number(document.querySelector('#map').dataset.visibleEvents)>0)
   assert.deepEqual(await page.locator('.event-bar').evaluateAll(bars=>
     bars.map(bar=>bar.style.getPropertyValue('--tape'))),['#3465ab','#fa8702'])
+  const hideMap=page.getByRole('button',{name:'Hide map',expanded:true})
+  const showMap=page.getByRole('button',{name:'Show map',expanded:false})
+  await hideMap.click()
+  assert(await page.locator('#map').isHidden())
+  assert(await page.locator('#controls').isHidden())
+  assert(await sort.isVisible())
+  await showMap.click()
+  await page.waitForFunction(()=>document.querySelector('#map canvas').clientHeight===document.querySelector('#map').clientHeight)
   const {point,colors}=await page.evaluate(async()=>{
     const {map}=await import(document.querySelector('script[src*="main.js"]').src)
     const features=map.getSource('events')
@@ -136,6 +145,11 @@ try{
   await sort.selectOption('start')
   await page.locator('.event-bar').first().click()
   await page.waitForSelector('article')
+  await hideMap.press('Enter')
+  assert(await page.locator('#map').isHidden())
+  assert(await page.locator('article').isVisible())
+  await showMap.press('Space')
+  assert(await page.locator('#map').isVisible())
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.equal(requests.filter(p=>p==='/north/story.md').length,1)
   await page.reload()
@@ -190,18 +204,68 @@ try{
   await page.goto(base+'rain/collection.json')
   await page.waitForFunction(()=>Number(document.querySelector('#map').dataset.visibleEvents)>0)
   assert.equal(await page.locator('.event-pins button').count(),1)
+  await hideMap.click()
   await page.locator('.event-bar').click()
   await page.waitForSelector('article [data-event="gauge"]')
+  assert(await page.locator('#map').isHidden())
+  await showMap.click()
+  await page.waitForFunction(async()=>{
+    const {map}=await import(document.querySelector('script[src*="main.js"]').src)
+    return map.getZoom()===5.5&&Math.abs(map.getCenter().lng-11)<1e-6
+  })
   assert.equal(await page.locator('article strong').innerText(),'rainfall')
   assert.equal(await page.locator('article a').getAttribute('href'),'https://example.org/rain/notes.html')
   assert.match(await page.locator('article').innerText(),/Station A/i)
   await page.goto(base+'rain/collection.json&story=missing')
   await page.waitForSelector('.event-bar')
+  // Each MultiPoint marker opens the same Item at its own source coordinate.
+  const pair=[[10.8,22],[11.2,22]]
+  docs['/rain/station.json'].geometry={type:'MultiPoint',coordinates:pair}
+  docs['/rain/station.json'].bbox=[10.8,22,11.2,22]
+  await page.goto(base+'rain/collection.json')
+  await page.waitForFunction(()=>Number(document.querySelector('#map').dataset.visibleEvents)>=2)
+  await page.evaluate(async()=>{
+    window.testMap=(await import(document.querySelector('script[src*="main.js"]').src)).map
+  })
+  async function clickMarker(coordinates){
+    const position=await page.evaluate(coords=>{
+      const p=window.testMap.project(coords)
+      return {x:p.x,y:p.y}
+    },coordinates)
+    await page.locator('#map').click({position})
+    await page.waitForFunction(([x,y])=>{
+      const center=window.testMap.getCenter()
+      return Math.abs(center.lng-x)<1e-6&&Math.abs(center.lat-y)<1e-6
+    },coordinates)
+  }
+  await clickMarker(pair[1])
+  assert.equal(new URL(page.url()).searchParams.get('point'),'1')
+  await page.waitForSelector('[data-event="gauge"][aria-current]')
+  await page.waitForFunction(()=>Number(document.querySelector('#map').dataset.visibleEvents)>=2)
+  await clickMarker(pair[0])
+  assert.equal(new URL(page.url()).searchParams.get('point'),'0')
+  await page.reload()
+  await page.waitForSelector('[data-event="gauge"][aria-current]')
+  await page.waitForFunction(async()=>{
+    const {map}=await import(document.querySelector('script[src*="main.js"]').src)
+    return map&&Math.abs(map.getCenter().lng-10.8)<1e-6
+  })
+  docs['/rain/collection.json'].description='[West](stops.geojson#/features/0)\n\n[East](stops.geojson#/features/1)'
+  docs['/rain/station.json'].assets.stops={href:'stops.geojson'}
+  docs['/rain/stops.geojson']={type:'FeatureCollection',features:pair.map((coordinates,id)=>({
+    type:'Feature',id:String(id),properties:{},geometry:{type:'Point',coordinates}
+  }))}
+  await page.goto(base+'rain/collection.json&story=rain&event=gauge&point=1')
+  await page.waitForSelector('[data-event="gauge#1"][aria-current]')
   docs['/catalog.json'].links=[{rel:'data',href:'collections.json'}]
   docs['/collections.json'].collections=Array.from({length:50},(_,i)=>story('s'+i,'Story '+i))
   await page.goto(base+'catalog.json')
   await page.waitForSelector('.event-bar')
   assert.equal(await page.locator('.event-bar').count(),50)
+  const rowHeight=()=>page.locator('.event-rows').evaluate(el=>el.clientHeight)
+  const before=await rowHeight()
+  await hideMap.click()
+  assert(await rowHeight()>before)
   docs['/collections.json'].collections.push(first)
   await page.reload()
   await page.getByText(/exceeds the limit of 50 collections/).waitFor()

@@ -6,6 +6,7 @@ export async function loadStory(story){
   const {body,events,photos,routes,targets,warnings}=await storyData(story)
   const md=story.markdown?.href||story.url
   const images=new Map(photos.map(p=>[p.href,p]))
+  const itemByPassage=new Map()
   const blocks=[],entries=[],used=new Set(),placed=new Set(),passages=new Map()
   let chunk=''
   function flush(){
@@ -18,6 +19,7 @@ export async function loadStory(story){
     while(used.has(id))id+='_'
     used.add(id)
     // Match the archive's ::event IDs, including event-id#feature-id.
+    itemByPassage.set(id,event.id)
     passages.set(id,id)
     if(stop?.id!=null&&!passages.has(String(stop.id)))passages.set(String(stop.id),id)
     if(!passages.has(event.id)||!stop)passages.set(event.id,id)
@@ -56,5 +58,5 @@ export async function loadStory(story){
   flush()
   for(const event of events)if(!placed.has(event))addEvent({event})
   for(const asset of routes)blocks.push({kind:'route',asset})
-  return {...story,md,blocks,passages,events:eventsFor(entries),photos,warnings}
+  return {...story,md,blocks,passages,itemByPassage,events:eventsFor(entries),photos,warnings}
 }

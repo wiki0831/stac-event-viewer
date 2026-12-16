@@ -2,11 +2,12 @@ import {eventColor} from './colors.js'
 
 const configured=import.meta.env.VITE_STAC_CATALOG||document.querySelector('meta[name="stac-catalog"]').content
 export const catalogURL=()=>new URL(new URLSearchParams(location.search).get('catalog')||configured,document.baseURI)
-export function storyLink(story,event){
+export function storyLink(story,event,point){
   const params=new URLSearchParams(location.search)
-  for(const key of ['view','collections','items','story','event','photo'])params.delete(key)
+  for(const key of ['view','collections','items','story','event','point','photo'])params.delete(key)
   if(story)params.set('story',story.id)
   if(event)params.set('event',event.id)
+  if(Number.isInteger(point))params.set('point',point)
   return location.pathname+(params.size?'?'+params:'')
 }
 

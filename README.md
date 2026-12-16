@@ -23,16 +23,17 @@ Serve the catalog over HTTP(S). For a separate host such as R2, allow cross-orig
 
 ## Browse Collections
 
+- Select **Hide map** to give the timeline or Collection more room. **Show map** restores the map. The choice stays in effect as you browse until you reload.
 - Select a duration bar or an undated Collection to open it. Select a diamond or map marker to jump to an Item. Numbered groups show nearby dates or shared coordinates.
 - Dated Items without geometry still appear on the timeline. **Follow** moves the map as you read. **All locations** fits the mapped locations in view.
 - **Previous** and **Next** follow the selected sort order. **Overview** returns to the Collection list.
 - The **Asset** tab shows supported images across Collections, listing shared images once. Within a Collection, use **All photos** to see the full gallery. The tab is hidden when there are no images. The viewer does not render GeoTIFF rasters.
 
-Existing links use `?catalog=…&story=collection-id&event=item-id`. Both IDs are optional. For an annotated feature, use `&event=item-id%23feature-id`, where `%23` encodes the separator.
+Existing links use `?catalog=…&story=collection-id&event=item-id`. Both IDs are optional. Clicking a MultiPoint marker adds a zero-based coordinate index such as `&point=1` for the second point. The viewer centers on that coordinate and opens its matching passage when available. For an annotated feature, use `&event=item-id%23feature-id`, where `%23` encodes the separator.
 
 ## Sort Collections
 
-The timeline starts in catalog order. The dropdown sorts Collection rows, gallery photos and navigation. Item diamonds stay chronological. Date sorts use the first temporal interval, with missing dates last. Duration counts days through today for open intervals.
+The timeline starts in catalog order. The dropdown sorts Collection rows, gallery photos and navigation. Item diamonds stay chronological. Date sorts use the first temporal interval, with missing dates last. **End · latest** puts ongoing Collections marked Present first. **End · earliest** puts dated ends before Present. Duration counts days through today for open intervals.
 
 Use `&sortby=-start` for newest first, `&sortby=end` for earliest end, or `&sortby=-duration` for longest first. Omit `sortby` for catalog order. Sorting runs in the browser without additional requests.
 

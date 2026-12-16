@@ -270,3 +270,18 @@ article h2{font:italic bold clamp(27px,3vw,36px)/1.1 Georgia;margin:1.6em 0 .6em
   .clock:has(select) span{display:none}
   #timeline select{width:auto;max-width:65%}
 }
+
+#map-toggle{
+  pointer-events:auto;width:100%;justify-content:center;gap:9px;padding:8px;
+  background:var(--ink);color:#fff6de;border:0;font:bold 13px var(--type)
+}
+#map-toggle::before{
+  content:"";width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;
+  transform:translateY(2px) rotate(-45deg)
+}
+#map-toggle[aria-expanded=false]::before{transform:translateY(-2px) rotate(135deg)}
+#map-toggle:is(:hover,:focus-visible){color:var(--highlight)}
+#map-toggle:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.archive #map[hidden]~#timeline .event-rows,
+.archive #map[hidden]~#timeline:not(:has(.rail)){max-height:70dvh}
+@media(pointer:coarse){#map-toggle{min-height:44px}}

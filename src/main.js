@@ -18,6 +18,24 @@ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 const panel=$('#panel'),results=$('#results')
 let stories=[],events=[],selected,observer,map,version=0,problem=''
 const timelineRows=()=>$('#timeline .event-rows')||$('#timeline')
+const mapBox=$('#map'),mapToggle=$('#map-toggle')
+let deferredFit
+function resizeMap(){
+ if(!map||!mapBox.offsetHeight)return
+ map.resize().redraw()
+ if(deferredFit){
+   fit(deferredFit)
+   deferredFit=null
+ }
+}
+new ResizeObserver(resizeMap).observe(mapBox)
+mapToggle.onclick=()=>{
+ const hide=!mapBox.hidden
+ mapBox.hidden=hide
+ $('#controls').hidden=hide
+ mapToggle.setAttribute('aria-expanded',String(!hide))
+ mapToggle.textContent=hide?'Show map':'Hide map'
+}
 let archiveScroll=0
 // Keep page scrolling over the pinned map. Trackpad pinches arrive as Ctrl+wheel.
 $('#map').addEventListener('wheel',event=>{
@@ -52,12 +70,12 @@ function locations(d){
  return mapped.length?mapped:d.geometry?[d]:[]
 }
 export {map}
-let pendingFit
+let pendingFit,pointFocus
 const empty={type:'FeatureCollection',features:[]}
 async function init(){
  const {default:lib}=await import('maplibre-gl')
  await import('maplibre-gl/dist/maplibre-gl.css')
- map=new lib.Map({container:'map',attributionControl:{compact:false},center:[0,18],zoom:1,style:{version:8,sources:{
+ map=new lib.Map({container:'map',trackResize:false,attributionControl:{compact:false},center:[0,18],zoom:1,style:{version:8,sources:{
  tiles:{
    type:'raster',tileSize:256,maxzoom:19,
    tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
@@ -88,22 +106,28 @@ async function init(){
  map.on('movestart',()=>delete $('#map').dataset.visibleEvents)
  map.on('click',e=>{
    const hits=map.queryRenderedFeatures(e.point,{layers:['event-point','event-line','event-area']})
+   // Overlapping circles can return several points from the same Item.
+   const distance=f=>f.geometry.type==='Point'?map.project(f.geometry.coordinates).dist(e.point):Infinity
+   hits.sort((a,b)=>distance(a)-distance(b))
    const [hit]=hits
    if(!hit)return
    if(!selected){
-     const ids=new Set(hits.map(f=>f.properties.event))
-     const choices=events.filter(event=>ids.has(event.url)).flatMap(event=>
-       event.stories.map(story=>({story,event})))
-     if(choices.length===1)visit(storyLink(choices[0].story,choices[0].event))
+     const nearest=new Map()
+     for(const {properties:{event,point}} of hits){
+       if(!nearest.has(event))nearest.set(event,point)
+     }
+     const choices=events.filter(event=>nearest.has(event.url)).flatMap(event=>
+       event.stories.map(story=>({story,event,href:storyLink(story,event,nearest.get(event.url))})))
+     if(choices.length===1)visit(choices[0].href)
      else if(choices.length){
        storyPopup?.remove()
        const links=document.createElement('nav')
        links.className='map-stories'
        links.setAttribute('aria-label','Items at this location')
-       for(const {story,event} of choices){
+       for(const {story,event,href} of choices){
          const link=document.createElement('a')
          link.textContent=event.title+' · '+story.title
-         link.href=storyLink(story,event)
+         link.href=href
          link.onclick=e=>{
            if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
            e.preventDefault()
@@ -116,8 +140,14 @@ async function init(){
      return
    }
    const active=$('[data-event][aria-current]')?.dataset.event
-   const target=hits.find(f=>f.properties.event!==active)||hit
-   reading?.jump(target.properties.event)
+   const target=hits.find(f=>f.properties.event!==active&&distance(f)===distance(hit))||hit
+   const {event,point}=target.properties
+   const feature=selected.events.find(f=>f.id===event)
+   if(!feature)return
+   const coordinates=feature.geometry.type==='MultiPoint'?feature.geometry.coordinates[point]:null
+   pointFocus=coordinates?{id:event,coordinates}:null
+   history.replaceState(history.state,'',storyLink(selected,feature,point))
+   reading?.jump(event)
  })
  map.on('movestart',e=>{if(e.originalEvent)$('#follow').checked=false})
  await new Promise(resolve=>map.once('style.load',resolve))
@@ -140,12 +170,17 @@ function bounds(data){
  return box
 }
 function mapFeatures(story){
- return locations(story).map(location=>({
-   type:'Feature',geometry:location.geometry,
-   properties:{...markerColors(story),event:location===story?undefined:location.id}
- }))
+ return locations(story).flatMap(location=>{
+   const properties={...markerColors(story),event:location===story?undefined:location.id}
+   const geometry=location.geometry
+   if(geometry.type!=='MultiPoint')return [{type:'Feature',geometry,properties}]
+   return geometry.coordinates.map((coordinates,point)=>({
+     type:'Feature',geometry:{type:'Point',coordinates},properties:{...properties,point}
+   }))
+ })
 }
 function fit(data){
+ if(mapBox.hidden){deferredFit=data;return}
  const maxZoom=['Polygon','MultiPolygon'].includes(data.type)?18:selected?5.5:13
  if(data.type==='Point'){
    map.jumpTo({center:data.coordinates,zoom:maxZoom})
@@ -177,13 +212,14 @@ function overview(){
    const points=geometry.type==='MultiPoint'?geometry.coordinates:
      geometry.type==='Point'?[geometry.coordinates]:[]
    if(!points.length)features.push({type:'Feature',geometry,properties})
-   for(const coordinates of points){
+   for(const [index,coordinates] of points.entries()){
      const key=coordinates.slice(0,2).join(',')
      if(!places.has(key))places.set(key,{coordinates,urls:new Set()})
      const {urls}=places.get(key)
      if(urls.has(event.url))continue
      urls.add(event.url)
-     features.push({type:'Feature',geometry:{type:'Point',coordinates},properties})
+     features.push({type:'Feature',geometry:{type:'Point',coordinates},
+       properties:geometry.type==='MultiPoint'?{...properties,point:index}:properties})
    }
  }
  for(const {coordinates,urls} of places.values()){
@@ -198,15 +234,24 @@ function overview(){
  if(features.length)fit({...empty,features})
  $('#status').textContent=features.length?'':'No mapped items'
 }
+function pointIndex(geometry,coordinates){
+ if(!coordinates||!geometry)return -1
+ const points=geometry.type==='MultiPoint'?geometry.coordinates:geometry.type==='Point'?[geometry.coordinates]:[]
+ return points.findIndex(p=>p[0]===coordinates[0]&&p[1]===coordinates[1])
+}
 function showEvent(feature,explicit){
  dial?.selectEvent(feature)
  if(!map?.getSource('events'))return
  const p=feature.properties
- map.setFilter('active-event',['==','event',feature.id])
+ if(pointFocus?.id!==feature.id)pointFocus=null
+ const filter=['==','event',feature.id]
+ const index=feature.geometry?.type==='MultiPoint'?pointIndex(feature.geometry,pointFocus?.coordinates):-1
+ map.setFilter('active-event',index>=0?['all',filter,['==','point',index]]:filter)
  $('#status').textContent=feature.geometry?p.title:''
  cancelAnimationFrame(pendingFit)
  if(!feature.geometry || (!explicit && !$('#follow').checked))return
- pendingFit=requestAnimationFrame(()=>fit(feature.geometry))
+ const geometry=pointFocus?{type:'Point',coordinates:pointFocus.coordinates}:feature.geometry
+ pendingFit=requestAnimationFrame(()=>fit(geometry))
 }
 function validRoute(data){
  const line=points=>Array.isArray(points)&&points.length>=2&&points.every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[1])<=90)
@@ -320,7 +365,7 @@ function renderStory(d,token){
  const data=xml?gpx(new DOMParser().parseFromString(body,'application/xml')):body
  if(!validRoute(data))throw Error()
  if(token===version&&latest===btn&&(manual||$('#follow').checked)){
- draw(data);$('#status').textContent=asset.title||'Route selected'
+ draw(data,manual||!pointFocus);$('#status').textContent=asset.title||'Route selected'
  }
  }catch(e){console.error(e);btn.textContent='Route unavailable'}
  }
@@ -379,6 +424,8 @@ async function render(jumpToStory=false){
  reading?.disconnect()
  reading=dial=null
  selected=d
+ deferredFit=null
+ pointFocus=null
  panel.classList.toggle('pinned',Boolean(d))
  document.body.classList.toggle('archive',!d)
  updateNavigation($('#event-nav'),$('#event-footer'),stories,d)
@@ -402,7 +449,21 @@ async function render(jumpToStory=false){
    renderStory(d,token)
    const params=new URLSearchParams(location.search)
    const photo=params.get('photo')
-   const eventId=d.passages.get(params.get('event'))
+   const itemId=params.get('event')
+   let eventId=d.passages.get(itemId)
+   if(eventId&&params.has('point')){
+     const geometry=d.items.find(item=>item.id===itemId)?.geometry||d.events.find(f=>f.id===eventId)?.geometry
+     const index=params.get('point')
+     if(geometry?.type==='MultiPoint'&&/^\d+$/.test(index)){
+       const coordinates=geometry.coordinates[Number(index)]
+       if(coordinates){
+         const matches=d.events.filter(f=>d.itemByPassage.get(f.id)===itemId&&pointIndex(f.geometry,coordinates)>=0)
+         const match=matches.find(f=>f.geometry.type==='Point')||matches[0]
+         eventId=match?.id||eventId
+         pointFocus={id:eventId,coordinates}
+       }
+     }
+   }
    const found=photo&&reading.jumpPhoto(photo)
    if(!found&&eventId)reading.jump(eventId)
  }else results.textContent=stories.length?'':'No collections found.'
@@ -410,7 +471,7 @@ async function render(jumpToStory=false){
    await ready
    if(token!==version)return
    for(const marker of counts.splice(0))marker.remove()
-   map.resize()
+   resizeMap()
    if(d){
      const features=mapFeatures(d)
      map.getSource('events').setData({...empty,features})

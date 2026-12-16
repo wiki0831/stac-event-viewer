@@ -10,7 +10,7 @@ export function timelineSort(stories,updateLinks){
     const interval=story.source.doc.extent?.temporal?.interval?.[0]
     switch(field){
       case 'start':return dateValue(interval?.[0])
-      case 'end':return dateValue(interval?.[1])
+      case 'end':return interval?.[1]===null&&story.start ? Infinity : dateValue(interval?.[1])
       case 'duration':{
         const end=story.end===null?today:story.end
         if(!story.start||!end)return null
