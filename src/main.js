@@ -427,7 +427,7 @@ async function render(jumpToStory=false){
  pointFocus=null
  panel.classList.toggle('pinned',Boolean(d))
  document.body.classList.toggle('archive',!d)
- updateNavigation($('#event-nav'),$('#event-footer'),stories,d)
+ updateNavigation(stories,d)
  $('#detail').innerHTML=d?`<h2>${esc(d.title)}</h2><span class="dates">${icon('date')}${esc(period(d))}</span>`:''
  const stops=d?locations(d).map(f=>f.geometry):[]
  $('#all-stops').hidden=!stops.length||!d?.events.length

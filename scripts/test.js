@@ -16,6 +16,11 @@ try{
     assert(Math.abs(picker.y-mapTab.y)<2)
     assert(prev.y===overview.y && overview.y===next.y)
     assert(prev.x<overview.x && overview.x<next.x)
+    const footer=await page.locator('#event-footer a').evaluateAll(links=>
+      links.map(link=>link.getBoundingClientRect().x))
+    for(const [i,link] of [prev,overview,next].entries()){
+      assert(Math.abs(link.x-footer[i])<1,'Timeline and footer links should line up')
+    }
   }
   page.setDefaultTimeout(12000)
   const errors=[],requests=[]

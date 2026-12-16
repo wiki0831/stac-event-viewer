@@ -27,12 +27,16 @@ export function currentStory(stories){
 }
 
 export function setupNavigation(render){
+  const template=document.querySelector('#collection-nav-links')
+  for(const nav of document.querySelectorAll('.collection-nav')){
+    nav.replaceChildren(template.content.cloneNode(true))
+  }
   const visit=path=>{
     history.pushState(null,'',path)
     render()
   }
   document.addEventListener('click',event=>{
-    const link=event.target.closest('[data-archive], #event-nav a[href], #event-footer a[href]')
+    const link=event.target.closest('[data-archive], .collection-nav a[href]')
     if(!link||event.defaultPrevented||event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return
     event.preventDefault()
     visit(link.pathname+link.search)
@@ -42,9 +46,14 @@ export function setupNavigation(render){
   return visit
 }
 
-export function updateNavigation(nav,footer,stories,current){
+export function updateNavigation(stories,current){
   const container=document.querySelector('.event-picker')
-  container.hidden=nav.hidden=footer.hidden=!current
+  container.hidden=!current
+  const index=current?stories.findIndex(s=>s.id===current.id):-1
+  for(const nav of document.querySelectorAll('.collection-nav')){
+    nav.hidden=!current
+    if(current)updateCollectionNav(nav,stories[index-1],stories[index+1])
+  }
   if(!current)return
   container.style.setProperty('--event-color',eventColor(current))
   const picker=container.querySelector('select')
@@ -52,20 +61,19 @@ export function updateNavigation(nav,footer,stories,current){
   picker.value=storyLink(current)
   container.querySelector('strong').textContent=current.title
   picker.title=current.title
+}
 
-  const index=stories.findIndex(s=>s.id===current.id)
-  for(const [rel,target] of [['prev',stories[index-1]],['next',stories[index+1]]]){
-    for(const container of [nav,footer]){
-      const link=container.querySelector('[rel="'+rel+'"]')
-      if(target){
-        link.href=storyLink(target)
-        link.title=target.title
-        link.removeAttribute('aria-disabled')
-      }else{
-        link.removeAttribute('href')
-        link.removeAttribute('title')
-        link.setAttribute('aria-disabled','true')
-      }
+function updateCollectionNav(nav,previous,next){
+  for(const [rel,target] of [['prev',previous],['next',next]]){
+    const link=nav.querySelector(`[rel="${rel}"]`)
+    if(target){
+      link.href=storyLink(target)
+      link.title=target.title
+      link.removeAttribute('aria-disabled')
+    }else{
+      link.removeAttribute('href')
+      link.removeAttribute('title')
+      link.setAttribute('aria-disabled','true')
     }
   }
 }

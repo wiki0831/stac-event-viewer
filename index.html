@@ -23,21 +23,18 @@
 </div>
 <button type="button" id="map-toggle" aria-controls="map controls" aria-expanded="true">Hide map</button>
 <div id="timeline" aria-label="Timeline"></div>
-<div class="nav-drawer">
-<nav id="event-nav" aria-label="Collection navigation" hidden>
+<template id="collection-nav-links">
 <a rel="prev" aria-label="Previous collection"><span>Previous</span></a>
 <a data-archive>Overview</a>
 <a rel="next" aria-label="Next collection"><span>Next</span></a>
-</nav>
+</template>
+<div class="nav-drawer">
+<nav class="collection-nav" id="event-nav" aria-label="Collection navigation" hidden></nav>
 </div>
 </section>
 <div class="wrap" id="content">
 <div id="detail"></div>
 <div id="results"></div>
-<nav id="event-footer" aria-label="End of collection" hidden>
-<a rel="prev">← Previous</a>
-<a data-archive>Overview</a>
-<a rel="next">Next →</a>
-</nav>
+<nav class="collection-nav" id="event-footer" aria-label="End of collection" hidden></nav>
 </div>
 </main><script type="module" src="/src/main.js"></script></body></html>
