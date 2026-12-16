@@ -1,6 +1,7 @@
 #tabs{gap:0;flex-shrink:0;border:1px solid var(--ink)}
 #tabs a{padding:8px 15px;font-weight:bold;font-size:14px}
-#tabs a[aria-current],#tabs a:hover{background:var(--ink);color:#fff6de}
+#tabs a[aria-current],#tabs a[href]:hover{background:var(--ink);color:#fff6de}
+#tabs a[aria-disabled]{opacity:.55;cursor:not-allowed}
 .gallery-heading{display:flex;align-items:baseline;gap:16px;margin:32px 0 8px;border-bottom:3px double var(--ink);padding-bottom:16px}
 .gallery-heading h2{margin:0;width:auto;font-size:clamp(42px,5vw,64px)}
 #all-photos{margin-left:auto;color:var(--orange);text-decoration:underline;font-size:14px}

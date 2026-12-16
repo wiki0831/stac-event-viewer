@@ -37,19 +37,20 @@ export function setupNavigation(render){
     event.preventDefault()
     visit(link.pathname+link.search)
   })
-  document.querySelector('#event-nav select').onchange=event=>visit(event.target.value)
+  document.querySelector('.event-picker select').onchange=event=>visit(event.target.value)
   window.addEventListener('popstate',render)
   return visit
 }
 
 export function updateNavigation(nav,footer,stories,current){
-  nav.hidden=footer.hidden=!current
+  const container=document.querySelector('.event-picker')
+  container.hidden=nav.hidden=footer.hidden=!current
   if(!current)return
-  nav.style.setProperty('--event-color',eventColor(current))
-  const picker=nav.querySelector('select')
+  container.style.setProperty('--event-color',eventColor(current))
+  const picker=container.querySelector('select')
   picker.replaceChildren(...stories.map(story=>new Option(story.title,storyLink(story))))
   picker.value=storyLink(current)
-  nav.querySelector('strong').textContent=current.title
+  container.querySelector('strong').textContent=current.title
   picker.title=current.title
 
   const index=stories.findIndex(s=>s.id===current.id)

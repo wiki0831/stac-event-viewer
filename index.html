@@ -1,7 +1,10 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content=""><meta name="stac-catalog" content="./catalog.json"><title>STAC Collection Viewer</title></head>
 <body>
 <header><div class="wrap"><a data-archive id="collection-title"></a>
+<div class="browse-controls">
+<div class="event-picker" hidden><strong aria-hidden="true"></strong><select aria-label="Choose collection"></select></div>
 <nav id="tabs" aria-label="Browse"><a href="?" id="viewer-tab">Map</a><a href="?view=Asset" id="gallery-tab">Asset</a></nav>
+</div>
 </div></header>
 <aside id="warnings" class="wrap" role="status"></aside>
 <section hidden id="gallery" class="wrap" aria-label="Asset">
@@ -22,7 +25,6 @@
 <div id="timeline" aria-label="Timeline"></div>
 <div class="nav-drawer">
 <nav id="event-nav" aria-label="Collection navigation" hidden>
-<div class="event-picker"><strong aria-hidden="true"></strong><select aria-label="Choose collection"></select></div>
 <a rel="prev" aria-label="Previous collection"><span>Previous</span></a>
 <a data-archive>Overview</a>
 <a rel="next" aria-label="Next collection"><span>Next</span></a>

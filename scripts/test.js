@@ -9,10 +9,11 @@ try{
   browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
   const page=await browser.newPage()
   async function checkCollectionNav(){
-    const [picker,prev,overview,next]=await Promise.all(
-      ['select','[rel=prev]','[data-archive]','[rel=next]'].map(selector=>
-        page.locator('#event-nav '+selector).boundingBox()))
-    assert(picker.y+picker.height<=prev.y)
+    const [picker,mapTab,prev,overview,next]=await Promise.all(
+      ['.event-picker select','#viewer-tab','#event-nav [rel=prev]','#event-nav [data-archive]','#event-nav [rel=next]'].map(selector=>
+        page.locator(selector).boundingBox()))
+    assert(picker.x>=0 && picker.x+picker.width<=mapTab.x)
+    assert(Math.abs(picker.y-mapTab.y)<2)
     assert(prev.y===overview.y && overview.y===next.y)
     assert(prev.x<overview.x && overview.x<next.x)
   }
@@ -116,7 +117,7 @@ try{
   await page.waitForSelector('article')
   assert.equal(new URL(page.url()).searchParams.get('story'),'north')
   assert.equal(new URL(page.url()).searchParams.get('event'),'one')
-  assert.equal(await page.locator('#event-nav').evaluate(el=>el.style.getPropertyValue('--event-color')),'#3465ab')
+  assert.equal(await page.locator('.event-picker').evaluate(el=>el.style.getPropertyValue('--event-color')),'#3465ab')
   await checkCollectionNav()
   assert.equal(requests.filter(p=>p==='/north/items.geojson').length,1)
   assert(!requests.includes('/south/story.md'))
@@ -140,9 +141,15 @@ try{
   await page.locator('#event-footer [rel=next]').click()
   await page.getByText('Another journey.').waitFor()
   assert.equal(await page.locator('#detail h2').innerText(),'Southbound')
-  assert(await page.locator('#gallery-tab').isHidden())
+  const assetTab=page.locator('#gallery-tab')
+  assert(await page.locator('#viewer-tab').isVisible())
+  assert(await assetTab.isVisible())
+  assert.equal(await assetTab.getAttribute('aria-disabled'),'true')
+  assert.equal(await assetTab.getAttribute('href'),null)
   await page.locator('#event-footer [rel=prev]').click()
   await page.waitForSelector('[data-event]')
+  assert(await assetTab.isEnabled())
+  assert.match(await assetTab.getAttribute('href'),/view=Asset/)
   await page.locator('#event-footer [data-archive]').click()
   await page.waitForSelector('.event-bar')
   await page.locator('.event-pins button').last().click()
@@ -163,7 +170,7 @@ try{
   assert.equal(requests.filter(p=>p==='/north/story.md').length,1)
   await page.reload()
   await page.waitForSelector('article')
-  assert.equal(await page.locator('#event-nav select').inputValue(),'/'+new URL(page.url()).search)
+  assert.equal(await page.locator('.event-picker select').inputValue(),'/'+new URL(page.url()).search)
   await checkCollectionNav()
   assert.equal(new URL(page.url()).searchParams.get('sortby'),'start')
   docs['/collections.json'].links=[{rel:'http://www.opengis.net/def/rel/ogc/1.0/sortables',href:'sortables.json'}]

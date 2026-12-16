@@ -45,7 +45,7 @@ export function setupGallery(stories,render){
     tab.onclick=e=>{
       if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
       e.preventDefault()
-      if(!tab.hasAttribute('aria-current'))navigate(tab.href)
+      if(tab.href&&!tab.hasAttribute('aria-current'))navigate(tab.href)
     }
   }
   dialogImage.onerror=()=>dialog.classList.add('unavailable')
@@ -107,12 +107,15 @@ export function setupGallery(stories,render){
     for(const link of document.querySelectorAll('[data-archive]'))link.href=storyLink()
     mapTab.href=url
     url.searchParams.set('view','Asset')
-    galleryTab.href=url
+    if(galleryTab.hasAttribute('aria-disabled'))galleryTab.removeAttribute('href')
+    else galleryTab.href=url
   }
   function sync(story,sameReader){
     const url=new URL(location.href)
     const active=['Asset','Gallery'].includes(url.searchParams.get('view'))
-    $('#tabs').hidden=!active&&(story?!story.photos.length:!stories.some(s=>s.photos.length))
+    const hasPhotos=story?story.photos.length:stories.some(s=>s.photos.length)
+    if(active||hasPhotos)galleryTab.removeAttribute('aria-disabled')
+    else galleryTab.setAttribute('aria-disabled','true')
     const wasGallery=!gallery.hidden
     if(!wasGallery && active)readerY=scrollY
     if(wasGallery && !active)galleryY=scrollY
