@@ -1,4 +1,5 @@
 import {markerColors} from './colors.js'
+import {isRoute} from '../stac.js'
 import {collectionLink} from './navigation.js'
 import {$,isPlainClick} from './dom.js'
 
@@ -252,7 +253,7 @@ export function setCollection(d){
   shown=null
   const stops=d?locations(d).map(f=>f.geometry):[]
   extent=stops.length>1?{type:'GeometryCollection',geometries:stops}:stops[0]
-  follow.hidden=!d||(!stops.length&&!d.blocks.some(b=>b.kind==='route'))
+  follow.hidden=!d||(!stops.length&&!d.items.some(item=>item.assets.some(isRoute)))
   setFollowing(true)
   status.textContent=''
   mapReady()

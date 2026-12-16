@@ -74,11 +74,7 @@ function upgradeLegacyLink(){
 
 export function currentCollection(collections){
   const id=currentRoute().collection
-  if(!id)return
-  // ?collections=<url> picks between Collections whose Markdown shares a legacy key.
-  const params=new URLSearchParams(location.search)
-  return collections.find(c=>c.id===id)||
-    collections.find(c=>c.markdown?.key===id&&(!params.has('collections')||c.url===params.get('collections')))
+  return id?collections.find(c=>c.id===id):undefined
 }
 
 export function setupNavigation(render){

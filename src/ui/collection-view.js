@@ -1,17 +1,21 @@
 import {marked} from 'marked'
 import purify from 'dompurify'
-import {resolveHref,loadRoute} from '../stac.js'
+import {resolveHref,loadRoute,isRoute} from '../stac.js'
 import {passageDate} from '../dates.js'
 import {reader,atCollectionTitle} from './reader.js'
 
 const sanitizeOptions={USE_PROFILES:{html:true},FORBID_TAGS:['style','form','input','button'],FORBID_ATTR:['style','id','class','srcset']}
 
-function markdownPart(tokens,base){
+// Render Markdown text, such as a description, resolving its links against base.
+function markdownPart(text,base){
   // A template is inert: images load only after their URLs are resolved and they are marked lazy.
   const template=document.createElement('template')
-  template.innerHTML=purify.sanitize(marked.parser(tokens),sanitizeOptions)
+  template.innerHTML=purify.sanitize(marked.parse(text),sanitizeOptions)
   for(const img of template.content.querySelectorAll('img')){
-    try{img.loading='lazy';img.src=resolveHref(img.getAttribute('src'),base)}catch{img.replaceWith('Image unavailable')}
+    try{
+      img.loading='lazy'
+      img.src=img.dataset.photo=resolveHref(img.getAttribute('src'),base)
+    }catch{img.replaceWith('Image unavailable')}
   }
   for(const a of template.content.querySelectorAll('a[href]')){
     let url
@@ -24,34 +28,32 @@ function markdownPart(tokens,base){
   return part
 }
 
-function passageMarker(passage,key){
+function passageMarker(passage){
   const marker=document.createElement('div')
   const date=passageDate(passage)
-  marker.dataset.passage=key
+  marker.dataset.passage=passage.id
   marker.dataset.date=date
   marker.textContent=date+' · '+passage.properties.title
   return marker
 }
 
-function assetFigure(kind,asset,base,focusRoute){
-  const figure=document.createElement('figure')
-  try{
-    const url=resolveHref(asset.href,base)
-    if(kind==='route'){
-      const button=document.createElement('button')
-      button.textContent='↗ '+(asset.title||'Show route')
-      button.route={url,asset}
-      button.onclick=()=>focusRoute(button,true)
-      figure.append(button)
-    }else{
-      const img=new Image()
-      figure.dataset.photo=asset.id
-      img.alt=asset.alt??asset.title??asset.key??''
-      img.loading='lazy'
-      img.src=url
-      figure.append(img)
-    }
-  }catch{figure.textContent='Asset unavailable'}
+// Asset hrefs are already absolute.
+function photoFigure(photo){
+  const figure=document.createElement('figure'),img=new Image()
+  figure.dataset.photo=photo.id
+  img.alt=photo.alt??photo.title??photo.key??''
+  img.loading='lazy'
+  img.src=photo.href
+  figure.append(img)
+  return figure
+}
+
+function routeFigure(asset,title,focusRoute){
+  const figure=document.createElement('figure'),button=document.createElement('button')
+  button.textContent='↗ '+title
+  button.route={url:asset.href,asset:{...asset,title}}
+  button.onclick=()=>focusRoute(button,true)
+  figure.append(button)
   return figure
 }
 
@@ -96,24 +98,42 @@ export function renderCollection(d,host,map){
   const article=document.createElement('article')
   const passagesById=new Map(d.passages.map(passage=>[passage.id,passage]))
   let words=0,latest,disposed=false
-  for(const {kind,asset,key,tokens} of d.blocks){
-    if(kind==='markdown'){
-      const part=markdownPart(tokens,d.md)
-      words+=part.textContent.match(/\S+/g)?.length||0
-      article.append(part)
-    }else if(kind==='passage'){
-      const passage=passagesById.get(key)
-      if(passage)article.append(passageMarker(passage,key))
-    }else{
-      article.append(assetFigure(kind,asset,d.url,focusRoute))
+  function text(markdown,base){
+    const part=markdownPart(markdown,base)
+    words+=part.textContent.match(/\S+/g)?.length||0
+    return part
+  }
+  const photos=new Map()
+  for(const photo of d.photos){
+    if(!photos.has(photo.item))photos.set(photo.item,[])
+    photos.get(photo.item).push(photo)
+  }
+  // The Collection's description and its own images introduce the Items.
+  const intro=d.source.doc.description
+  if(intro)article.append(text(intro,d.url))
+  article.append(...(photos.get(undefined)||[]).map(photoFigure))
+  for(const item of d.items){
+    const passage=passagesById.get(item.id)
+    const figures=(photos.get(item)||[]).map(photoFigure)
+    const routes=item.assets.filter(isRoute).map(asset=>routeFigure(asset,asset.title||item.title,focusRoute))
+    article.append(passageMarker(passage))
+    if(!item.description){
+      article.append(...figures,...routes)
+      continue
     }
+    const part=text(item.description,item.url)
+    // Photos follow the Item's own heading, like a cover.
+    const heading=part.firstElementChild?.matches('h2,h3')&&part.firstElementChild
+    if(heading)heading.after(...figures)
+    else part.prepend(...figures)
+    article.append(part,...routes)
   }
   // A passage that opens with its own heading only needs the date in its marker.
   for(const heading of article.querySelectorAll('[data-passage] + div > :is(h2,h3):first-child')){
     const marker=heading.parentElement.previousElementSibling
     marker.textContent=marker.dataset.date
   }
-  if(d.markdown||d.passages.length>=2)article.prepend(itemIndex(article,passagesById,words,id=>reading.jump(id)))
+  if(d.passages.length)article.prepend(itemIndex(article,passagesById,words,id=>reading.jump(id)))
   host.replaceChildren(article)
   const reading=reader(article,passagesById,map.showPassage,()=>{
     latest=null

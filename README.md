@@ -1,6 +1,6 @@
 # STAC Collection Viewer
 
-Browse static STAC Collections and their Items on a map and timeline. The viewer uses the Collection description by default. An optional Markdown asset can organize Items into a narrative. No custom metadata fields are required.
+Browse static STAC Collections and their Items on a map and timeline. Each Collection reads as its description followed by its Items' descriptions in date order. No custom metadata fields are required.
 
 ## Run locally
 
@@ -31,8 +31,8 @@ Anyone who can reach the dev server can access the entire proxied server. Use a 
 
 - On the Collections overview or inside a Collection, drag the divider between the map and timeline. Drag all the way up to hide the map, or tap the divider to collapse or restore it. With the divider focused, use the up and down arrows to resize, Home to hide, and End to maximize.
 - The tab remembers separate divider positions for the overview and reader, including collapsed maps. Scrolling keeps the chosen height. Reloading the page keeps these preferences.
-- Select a duration bar or an undated Collection to open it. Select a diamond or map marker to jump to an Item. Numbered groups show nearby dates or shared coordinates.
-- Dated Items without geometry still appear on the timeline. **Follow** moves the map as you read; moving the map yourself turns it off, and pressing it again returns to the passage you are reading.
+- Select a duration bar or an undated Collection to open it. Its timeline shows its Items in reading order. Select a diamond or map marker to jump to an Item. Numbered groups show nearby dates or shared coordinates.
+- The item list above the reader names every Item, since the timeline shows only dates. Dated Items without geometry still appear on the timeline. **Follow** moves the map as you read; moving the map yourself turns it off, and pressing it again returns to the passage you are reading.
 - **Previous** and **Next** follow the selected sort order. **Collections** returns to the Collection list.
 - The header picker is always shown. Choose a Collection to open it, or **All** for the overview. The **Collection** tab shows the map and timeline.
 - The **Asset** tab shows supported images across Collections, listing shared images once. Use the header picker to filter by Collection or select **All** to see the full gallery. The tab is disabled when there are no images. The viewer does not render GeoTIFF rasters.
@@ -44,10 +44,10 @@ Views are paths that follow the STAC API layout:
 | `/` | All Collections |
 | `/assets` | Assets from every Collection |
 | `/collections/{collection-id}` | One Collection |
-| `/collections/{collection-id}/items/{item-id}` | A passage in that Collection |
+| `/collections/{collection-id}/items/{item-id}` | An Item in that Collection |
 | `/collections/{collection-id}/assets` | That Collection's assets |
 
-Clicking a MultiPoint marker adds a zero-based coordinate index such as `?point=1` for the second point. The viewer centers on that coordinate and opens its matching passage when available. For an annotated feature, use `/items/item-id%23feature-id`, where `%23` encodes the separator. `?catalog=`, `?sortby=` and `?photo=` stay in the query. Query links from earlier versions (`?collection=`, `?story=`, `?event=`, `?moment=`, `?view=Asset`) are rewritten to paths when opened.
+Clicking a MultiPoint marker adds a zero-based coordinate index such as `?point=1` for the second point. The viewer centers on that coordinate. `?catalog=`, `?sortby=` and `?photo=` stay in the query. Query links from earlier versions (`?collection=`, `?story=`, `?event=`, `?moment=`, `?view=Asset`) are rewritten to paths when opened.
 
 ## Sort Collections
 
@@ -63,19 +63,11 @@ To set a display color, add an optional top-level field such as `"color": "#3465
 
 A Catalog can link to `collections.json` with `rel="data"`. A Collection can link to `items.geojson` with `rel="items"`. Bundled records use a `self` link, and their relative URLs resolve against the bundle. Individual Collection and Item documents are the fallback.
 
-## Optional Markdown
+## Reader text
 
-The first Markdown asset on a Collection replaces its description in the reader. The viewer sanitizes both sources and resolves relative links against the Markdown file or Collection URL, respectively. Opening a Collection reuses the overview Items and loads GeoJSON annotations. Put a link on its own line to anchor an Item or GeoJSON feature to a passage.
+A Collection's page reads as its `description`, followed by each of its Items in date order, with undated Items last. Each Item shows its title and date, its `description`, its images (under the description's opening heading when it has one), and a button for each route. Descriptions are Markdown, as in STAC. The viewer sanitizes them and resolves relative links against the Collection or Item.
 
-```md
-[First day](../items/day-one/day-one.json)
-
-![At the lake](../items/day-one/assets/lake.jpg)
-
-[Trailhead](../items/day-one/assets/stops.geojson#/features/0)
-```
-
-Items without a passage appear at the end of the Collection. Explicit route assets and GPX tracks load when reached or selected. No data conversion or backend is required.
+Route assets are GPX tracks and GeoJSON assets with a `track` or `route` role. They load when reached or selected. No data conversion or backend is required.
 
 ## Build and test
 

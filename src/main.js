@@ -17,15 +17,18 @@ const panel=$('#panel'),results=$('#results'),header=$('header'),warnings=$('#wa
 const timelineHost=$('#timeline'),collectionTitle=$('#collection-title'),readerView=$('main')
 // Catalog state.
 let catalog,collections=[],items=[],gallery,sorter,visit
-// Set when the first Collection loads, with the Markdown parser and sanitizer it needs.
+// Set when the first Collection loads, with the Markdown parser and sanitizer it needs for descriptions.
 let renderCollection
 const cache=new Map()
 // View state. version invalidates a render that a newer one has replaced.
 let selected,reading,dial,version=0,requestId=0,archiveScroll=0,lastScroll=0
 
-new ResizeObserver(()=>{
-  panel.style.setProperty('--header-height',header.getBoundingClientRect().height+'px')
-}).observe(header,{box:'border-box'})
+// The fixed header and reader panel leave room for themselves with these heights.
+for(const [element,name] of [[header,'--header-height'],[panel,'--panel-height']]){
+  new ResizeObserver(()=>{
+    document.documentElement.style.setProperty(name,element.getBoundingClientRect().height+'px')
+  }).observe(element,{box:'border-box'})
+}
 const timelineRows=()=>timelineHost.querySelector('.collection-rows')||timelineHost
 const syncDivider=mapDivider(panel,$('#map'),$('#controls'),$('#map-divider'))
 
@@ -98,21 +101,16 @@ window.addEventListener('scroll',updatePanel,{passive:true})
 
 // Resolve /items/{id}?point=n to a passage, focusing one point of a MultiPoint Item.
 function linkedPassage(d,params){
-  const itemId=currentRoute().item
-  const passageId=d.passageIds.get(itemId)
-  const index=params.get('point')
-  if(!passageId||!/^\d+$/.test(index ?? ''))return passageId
-  const geometry=d.items.find(item=>item.id===itemId)?.geometry||d.passages.find(f=>f.id===passageId)?.geometry
-  const coordinates=geometry?.type==='MultiPoint'&&geometry.coordinates[Number(index)]
-  if(!coordinates)return passageId
-  const matches=d.passages.filter(f=>d.itemByPassage.get(f.id)===itemId&&mapView.pointIndex(f.geometry,coordinates)>=0)
-  const match=matches.find(f=>f.geometry.type==='Point')||matches[0]
-  const id=match?.id||passageId
-  mapView.focusPoint(id,coordinates)
+  const id=currentRoute().item
+  const passage=d.passages.find(f=>f.id===id)
+  if(!passage)return
+  const {geometry}=passage,index=params.get('point')
+  const coordinates=geometry?.type==='MultiPoint'&&/^\d+$/.test(index??'')&&geometry.coordinates[Number(index)]
+  if(coordinates)mapView.focusPoint(id,coordinates)
   return id
 }
 
-const collectionModules=()=>[import('./collection.js'),import('./ui/collection-view.js')]
+const readerModule=()=>import('./ui/collection-view.js')
 
 const problem=()=>catalog.warnings.length?'Some catalog resources could not be loaded.':''
 
@@ -122,10 +120,10 @@ async function loadSelected(request){
   if(!cache.has(collection)){
     warnings.textContent='Loading collection…'
     // The Markdown parser and sanitizer load with the first Collection, not with the overview.
-    const loaded=Promise.all([...collectionModules(),catalog.loadItems(collection)])
-    cache.set(collection,loaded.then(([{loadCollection},view])=>{
+    const loaded=Promise.all([readerModule(),catalog.loadItems(collection)])
+    cache.set(collection,loaded.then(([view])=>{
       renderCollection=view.renderCollection
-      return loadCollection(collection)
+      return collection
     }).catch(error=>{
       cache.delete(collection)
       throw error
@@ -133,7 +131,7 @@ async function loadSelected(request){
   }
   try{
     const d=await cache.get(collection)
-    if(request===requestId)warnings.textContent=d.warnings.length?'Some collection assets could not be loaded.':''
+    if(request===requestId)warnings.textContent=problem()
     return d
   }catch(error){
     if(request!==requestId)return
@@ -193,7 +191,7 @@ async function start(){
   // Failures are ignored here: the real load retries and reports them. The Asset view has no map.
   const route=currentRoute()
   if(!route.assets)mapView.loadLibrary().catch(()=>{})
-  if(route.collection)Promise.all(collectionModules()).catch(()=>{})
+  if(route.collection)readerModule().catch(()=>{})
   try{await load()}catch(e){
     console.error(e)
     results.textContent=e instanceof CollectionLimitError?e.message:'Catalog unavailable.'

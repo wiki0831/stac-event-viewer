@@ -104,13 +104,14 @@ try{
     links:[{rel:'self',href:id+'/collection.json'}],
     extent:{temporal:{interval:[['2020-01-01T00:00:00Z','2021-01-01T00:00:00Z']]},
       spatial:{bbox:[[10,20,12,24]]}},
-    assets:{essay:{href:id+'/story.md',type:'text/markdown'}}
+    description:title+' notes.'
   })
   const first=collectionDoc('north','Northbound'),second=collectionDoc('south','Southbound')
   first.color='#3465ab'
   first.display={color:'#ffffff'}
   second.category={color:'#fa8702'}
   second.extent.temporal.interval=[['2020-05-01T00:00:00Z',null]]
+  second.description='Another journey.'
   first.links.push({rel:'items',href:'north/items.geojson'},{rel:'item',href:'north/one.json'},
     {rel:'preview',href:'north/cover.png'})
   second.links.push({rel:'items',href:'south/items.geojson'})
@@ -119,24 +120,26 @@ try{
       {rel:'data',href:'collections.json'},{rel:'child',href:'north/collection.json'},
       {rel:'child',href:'south/collection.json'}]},
     '/collections.json':{collections:[first,second,{type:'Collection',id:'no-story',links:[{rel:'self',href:'other.json'}]}]},
-    '/north/story.md':'Field notes. [Source](../source.html) and [notes][n].\n\n[Start](one.json)\n\n## First chapter\n\n![Cover](cover.png)\n\n[Stop](stops.geojson#/features/0)\n\n## Second chapter\n\n<script>window.unsafe=true</script>\n\n[n]: ../notes.html',
     '/north/items.geojson':{type:'FeatureCollection',features:[{
       type:'Feature',id:'one',links:[{rel:'self',href:'one.json'}],
-      properties:{datetime:'2020-01-02T00:00:00Z',title:'First day'},
+      properties:{datetime:'2020-01-02T00:00:00Z',title:'First day',
+        description:'## First chapter\n\nField notes. [Source](../source.html) and [notes][n].\n\n<script>window.unsafe=true</script>\n\n[n]: ../notes.html'},
       geometry:{type:'Point',coordinates:[11,22]},
-      assets:{cover:{href:'cover.png'},thumb:{href:'cover-thumb.png',roles:['thumbnail']},stops:{href:'stops.geojson'},route:{href:'route.geojson',roles:['track']}}
+      assets:{cover:{href:'cover.png'},thumb:{href:'cover-thumb.png',roles:['thumbnail']}}
+    },{
+      type:'Feature',id:'stop',links:[{rel:'self',href:'stop.json'}],
+      properties:{title:'A stop',start_datetime:'2020-07-02T00:00:00Z',end_datetime:'2020-07-06T00:00:00Z',
+        description:'## Second chapter\n\nAt the stop.'},
+      geometry:{type:'Point',coordinates:[10,23]},
+      assets:{route:{href:'route.geojson',roles:['track']}}
     }]},
-    '/north/stops.geojson':{type:'FeatureCollection',features:[{type:'Feature',id:'stop',properties:{title:'A stop',
-        start_datetime:'2020-02-02T00:00:00Z',end_datetime:'2020-02-06T00:00:00Z'},
-      geometry:{type:'Point',coordinates:[10,23]}}]},
     '/north/route.geojson':{type:'LineString',coordinates:[[11,22],[10,23]]},
     '/south/items.geojson':{type:'FeatureCollection',features:[
       {type:'Feature',id:'two',properties:{datetime:'2020-01-02T00:00:00Z',title:'Second day'},
         links:[{rel:'self',href:'two.json'}],geometry:{type:'Point',coordinates:[11,22]}},
-      {type:'Feature',id:'three',properties:{datetime:'2020-09-01T00:00:00Z',title:'No location'},
+      {type:'Feature',id:'three',properties:{datetime:'2021-09-01T00:00:00Z',title:'No location'},
         links:[{rel:'self',href:'three.json'}],geometry:null}
     ]},
-    '/south/story.md':'Another journey.'
   }
   // One Item belongs to two Collections. Count it once and offer both passages.
   docs['/south/items.geojson'].features.push({...docs['/north/items.geojson'].features[0],
@@ -157,7 +160,7 @@ try{
   assert.equal(await page.locator('.collection-picker strong').innerText(),'All')
   assert.equal(await pickerSelect.locator('option:checked').innerText(),'All')
   assert.deepEqual(requests.sort(),['/catalog.json','/collections.json','/north/items.geojson','/south/items.geojson'])
-  assert.equal(await page.locator('.item-pins button').count(),2)
+  assert.equal(await page.locator('.item-pins button').count(),3)
   await page.locator('.item-pins button').first().click()
   assert.equal(await page.locator('.item-list strong').first().innerText(),'2 items')
   assert.equal(await page.locator('.item-list section button').count(),3)
@@ -207,8 +210,8 @@ try{
     const data=await features.getData()
     return {point:data.features.map(f=>f.geometry),colors:data.features.map(f=>f.properties.color)}
   })
-  assert.deepEqual(colors,['#3465ab','#fa8702'])
-  assert.deepEqual(point,[{type:'Point',coordinates:[11,22]},{type:'Point',coordinates:[11,22]}])
+  assert.deepEqual(colors,['#3465ab','#3465ab','#fa8702'])
+  assert.deepEqual(point,[{type:'Point',coordinates:[11,22]},{type:'Point',coordinates:[10,23]},{type:'Point',coordinates:[11,22]}])
   const desktopLayout=await timelineLayout()
   await waitForMarkers(2)
   const marker=await page.evaluate(()=>window.viewer.map.project([11,22]))
@@ -225,7 +228,6 @@ try{
   assert.equal(await page.locator('.collection-picker').evaluate(el=>el.style.getPropertyValue('--collection-color')),'#3465ab')
   await checkCollectionNav()
   assert.equal(requests.filter(p=>p==='/north/items.geojson').length,1)
-  assert(!requests.includes('/south/story.md'))
   assert(!requests.includes('/north/one.json'))
   assert.equal(await page.locator('article a').first().getAttribute('href'),'https://example.org/source.html')
   // A reference link resolves even though its definition ends the file, after other passages.
@@ -237,20 +239,25 @@ try{
   await page.locator('.item-index summary').click()
   assert.deepEqual(await page.locator('.item-index button').allInnerTexts(),['First day','A stop'])
   await page.locator('.item-index button').last().click()
-  await page.waitForSelector('[data-passage="one#stop"][aria-current]')
+  await page.waitForSelector('[data-passage="stop"][aria-current]')
   assert.equal(await page.locator('.item-index').getAttribute('open'),null)
-  assert.equal(await page.locator('.item-pins button').count(),2)
-  const interval=page.locator('.item-pins .interval-pin')
-  assert.equal(await interval.count(),1)
-  assert.equal(await page.locator('.item-pins button').first().getAttribute('class'),'point-pin')
-  assert.match(await page.locator('.ruler').innerText(),/Feb 2, 2020 – Feb 6, 2020/)
-  await interval.click({position:{x:51,y:15}})
-  assert.equal(await interval.getAttribute('aria-current'),'true')
+  assert.equal(await page.locator('.item-pins .point-pin').count(),1)
+  // An Item with a date range spans its dates, at least as wide as a pin.
+  const stopPin=page.locator('.item-pins .interval-pin')
+  assert.equal(await stopPin.count(),1)
+  assert.equal(await stopPin.getAttribute('aria-label'),'Date range: Jul 2, 2020 – Jul 6, 2020 · A stop')
+  const [pointBox,intervalBox]=await Promise.all([page.locator('.item-pins .point-pin').boundingBox(),stopPin.boundingBox()])
+  assert(pointBox.x+pointBox.width<intervalBox.x && intervalBox.width>pointBox.width)
+  // A pin in the open Collection scrolls the reader to its Item and describes it to screen readers.
+  await stopPin.click()
+  await page.waitForSelector('[data-passage="stop"][aria-current]')
+  assert.equal(await stopPin.getAttribute('aria-current'),'true')
+  assert.equal(await page.locator('#timeline input').getAttribute('aria-valuetext'),'Jul 2, 2020 – Jul 6, 2020 · A stop')
   // The ruler always labels the selected passage with its full date.
-  assert.equal(await page.locator('.ruler .current').innerText(),'Feb 2, 2020 – Feb 6, 2020')
-  await page.waitForSelector('[data-passage="one#stop"][aria-current]')
+  assert.equal(await page.locator('.ruler .current').innerText(),'Jul 2, 2020 – Jul 6, 2020')
+  assert.equal(path(),'/collections/north/items/one')
   await page.locator('figure button').click()
-  await page.waitForFunction(()=>document.querySelector('#status').textContent==='First day')
+  await page.waitForFunction(()=>document.querySelector('#status').textContent==='A stop')
   await page.locator('figure button').click()
   assert.equal(requests.filter(p=>p==='/north/route.geojson').length,1)
   await page.click('#gallery-tab')
@@ -277,7 +284,6 @@ try{
   await page.locator('.print-actions a').click()
   await page.waitForSelector('article')
   assert(await pickerSelect.isEnabled())
-  assert.equal(requests.filter(p=>p.endsWith('story.md')).length,1)
   await page.locator('#collection-footer [rel=next]').click()
   await page.getByText('Another journey.').waitFor()
   assert.equal(await page.locator('#detail h2').innerText(),'Southbound')
@@ -327,9 +333,6 @@ try{
     await waitForCenter(11)
     assert.equal(await mapHeight(),fullHeight)
   }
-  const pointBox=await page.locator('.item-pins button').first().boundingBox()
-  const intervalBox=await interval.boundingBox()
-  assert(pointBox.x+pointBox.width<intervalBox.x && intervalBox.width>pointBox.width)
   assert(await divider.isVisible())
   assert.equal((await divider.boundingBox()).height,18)
   await dragDivider(-60)
@@ -360,7 +363,6 @@ try{
   await divider.click()
   assert.equal(await mapHeight(),customHeight)
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
-  assert.equal(requests.filter(p=>p==='/north/story.md').length,1)
   await page.reload()
   await page.waitForSelector('article')
   assert.equal(await mapHeight(),customHeight)
@@ -375,12 +377,12 @@ try{
   assert.equal(await topTitle(),'Northbound')
   assert.equal(await sort.locator('option:checked').innerText(),'Catalog order')
   assert.equal(await sort.locator('option[value="custom.year"]').count(),0)
-  await page.goto(at('collections/north/items/one%23stop','catalog.json'))
-  await page.waitForSelector('[data-passage="one#stop"][aria-current]')
+  await page.goto(at('collections/north/items/stop','catalog.json'))
+  await page.waitForSelector('[data-passage="stop"][aria-current]')
   // Upgrade query links from earlier versions to paths in place.
   for(const query of ['&story=north&moment=stop','&collection=north&item=stop']){
     await page.goto(base+'catalog.json'+query)
-    await page.waitForSelector('[data-passage="one#stop"][aria-current]')
+    await page.waitForSelector('[data-passage="stop"][aria-current]')
     assert.equal(path(),'/collections/north/items/stop')
     const upgraded=new URL(page.url()).searchParams
     assert(!['story','event','moment','collection','item'].some(key=>upgraded.has(key)))
@@ -424,11 +426,11 @@ try{
   // The reader also accepts unbundled static catalogs.
   await page.setViewportSize({width:390,height:840})
   docs['/plain.json']={type:'Catalog',links:[{rel:'child',href:'south/collection.json'}]}
-  docs['/south/collection.json']={...second,links:[],assets:{essay:{href:'story.md'}}}
+  docs['/south/collection.json']={...second,links:[]}
   await page.goto(base+'plain.json')
   await page.locator('.collection-bar').click()
   await page.getByText('Another journey.').waitFor()
-  // A static Collection with no Markdown, custom properties or bundles.
+  // A static Collection with no Item text, custom properties or bundles.
   docs['/rain/collection.json']={
     type:'Collection',stac_version:'1.0.0',id:'rain',license:'CC0-1.0',extent:first.extent,
     description:'Daily **rainfall**. [Notes](notes.html)',
@@ -482,13 +484,11 @@ try{
   await page.waitForSelector('[data-passage="gauge"][aria-current]')
   await waitForMarkers(1)
   await waitForCenter(10.8)
-  docs['/rain/collection.json'].description='[West](stops.geojson#/features/0)\n\n[East](stops.geojson#/features/1)'
-  docs['/rain/station.json'].assets.stops={href:'stops.geojson'}
-  docs['/rain/stops.geojson']={type:'FeatureCollection',features:pair.map((coordinates,id)=>({
-    type:'Feature',id:String(id),properties:{},geometry:{type:'Point',coordinates}
-  }))}
+  // A link to one point of a MultiPoint Item centers on that point.
   await page.goto(at('collections/rain/items/gauge','rain/collection.json','&point=1'))
-  await page.waitForSelector('[data-passage="gauge#1"][aria-current]')
+  await page.waitForSelector('[data-passage="gauge"][aria-current]')
+  await waitForMarkers(1)
+  await waitForCenter(11.2)
   docs['/catalog.json'].links=[{rel:'data',href:'collections.json'}]
   docs['/collections.json'].collections=Array.from({length:50},(_,i)=>collectionDoc('s'+i,'Story '+i))
   await page.goto(base+'catalog.json')

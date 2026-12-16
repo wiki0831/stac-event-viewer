@@ -27,8 +27,10 @@
 body,h1,h2,h3,figure{margin:0}
 .wrap{width:min(1120px,100% - 2 * var(--content-inset));margin:0 auto}
 a{text-decoration:none;color:inherit}
-body{overflow-anchor:none;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-header{position:sticky;top:0;z-index:4;background:var(--paper);padding-top:env(safe-area-inset-top);border-bottom:3px double var(--ink)}
+body{overflow-anchor:none;padding:var(--header-height,0px) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+/* Fixed, not sticky: iOS Safari lets sticky elements drift off screen while the page
+   bounces past its end, hiding the picker. Fixed elements hold still. The body leaves room. */
+header{position:fixed;top:0;left:env(safe-area-inset-left);right:env(safe-area-inset-right);z-index:4;background:var(--paper);padding-top:env(safe-area-inset-top);border-bottom:3px double var(--ink)}
 header .wrap,nav,nav a,button,.dates,#controls{display:flex;align-items:center;gap:10px}
 #collection-title{min-width:0;overflow-wrap:anywhere;font:700 40px/1 var(--title)}
 h2{font:700 48px/1.05 var(--title);margin-right:auto}
@@ -160,7 +162,9 @@ article img{max-width:100%;display:block;border:9px solid #fffaf0;box-shadow:1px
 }
 .collection-bar:focus-visible{outline:1px dashed white;outline-offset:-1px}
 
-#panel.pinned{position:sticky;top:var(--header-height,0px);background:transparent;border:0;pointer-events:none}
+/* The reader's map and timeline are fixed below the header for the same reason. */
+#panel.pinned{position:fixed;top:var(--header-height,0px);left:env(safe-area-inset-left);right:env(safe-area-inset-right);background:transparent;border:0;pointer-events:none}
+#panel.pinned~#content{margin-top:var(--panel-height,0px)}
 #panel.pinned :is(#map,#controls,#timeline,#panel-nav){pointer-events:auto}
 /* Keep the article stationary while the nav slides behind the timeline. */
 .nav-drawer{overflow:hidden}

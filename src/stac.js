@@ -1,4 +1,5 @@
 import {isHexColor} from './ui/colors.js'
+import {passageFeatures} from './dates.js'
 
 export function resolveHref(path,base){
   if(typeof path!=='string'||!path.trim())throw Error('Missing href')
@@ -29,13 +30,13 @@ async function pool(list,limit,task){
 function kind(asset){
   const type=asset.type?.split(';')[0].trim().toLowerCase()
   const path=new URL(asset.href).pathname.toLowerCase()
-  if(type==='text/markdown'||path.endsWith('.md'))return 'markdown'
   if(/^image\/(jpeg|jpg|png|webp|gif|avif|svg\+xml|bmp)$/.test(type)||
     /\.(jpg|jpeg|webp|png|gif|avif|svg|bmp)$/.test(path))return 'image'
   if(type==='application/gpx+xml'||path.endsWith('.gpx'))return 'gpx'
-  if(type==='application/geo+json'||path.endsWith('.geojson')||
-    asset.roles?.some(r=>['track','route','annotations'].includes(r)))return 'geojson'
 }
+
+// GPX tracks and GeoJSON assets with a track or route role draw a line on the map.
+export const isRoute=asset=>asset.kind==='gpx'||asset.roles?.some(r=>r==='track'||r==='route')
 
 // Bundled records resolve links relative to the bundle, including their self links.
 function record(doc,base){
@@ -126,13 +127,12 @@ export async function loadCatalog(entry){
     const {doc,links,assets,url}=row
     if(doc.type==='Collection'){
       if(++count>50)throw new CollectionLimitError()
-      const markdown=assets.find(a=>a.kind==='markdown')
       const [from,to]=doc.extent?.temporal?.interval?.[0]||[]
       const id=ids.has(doc.id)?url:doc.id||url
       ids.add(id)
       const preview=links.find(l=>l.rel==='preview'&&kind(l)==='image')||assets.find(a=>a.kind==='image')
       collections.push({
-        id,color:collectionColor(doc),title:doc.title||markdown?.title||doc.id,url,source:row,markdown,preview,
+        id,color:collectionColor(doc),title:doc.title||doc.id,url,source:row,preview,
         start:from?.slice(0,10),end:to===null ? null : to?.slice(0,10),
         items:[],passages:[]
       })
@@ -157,7 +157,8 @@ export async function loadCatalog(entry){
   }
   collections.forEach(indexPhotos)
 
-  // Items load on demand: a Collection page needs only its own Items.
+  // Items load on demand: a Collection page needs only its own Items. Each Item is one
+  // passage of the Collection's reader, in date order with undated Items last.
   const loading=new Map()
   function loadItems(collection){
     if(!loading.has(collection))loading.set(collection,(async()=>{
@@ -166,10 +167,17 @@ export async function loadCatalog(entry){
         if(row.doc.type!=='Feature')continue
         const {doc,url,assets}=row
         const p=doc.properties||{}
-        items.push({id:String(doc.id),url,assets,title:p.title||doc.id,geometry:doc.geometry,
-          start:p.datetime||p.start_datetime,end:p.datetime||p.end_datetime||p.start_datetime})
+        items.push({id:String(doc.id),url,assets,title:p.title||doc.id,description:p.description,
+          geometry:doc.geometry,start:p.datetime||p.start_datetime,end:p.datetime||p.end_datetime||p.start_datetime})
       }
+      const time=item=>{
+        const value=Date.parse(item.start)
+        return Number.isFinite(value)?value:Infinity
+      }
+      items.sort((a,b)=>time(a)===time(b)?0:time(a)<time(b)?-1:1)
       collection.items=items
+      collection.passages=passageFeatures(items.map(item=>({id:item.id,title:item.title,
+        geometry:item.geometry,from:item.start,to:item.end})))
       indexPhotos(collection)
     })().catch(error=>{
       loading.delete(collection)
@@ -201,34 +209,6 @@ export async function loadCatalog(entry){
   return {root:root.doc,collections,items,warnings,loadItems,loadAllItems}
 }
 
-export async function collectionData(collection){
-  const warnings=[]
-  const text=collection.markdown ? read(collection.markdown.href,false) : collection.source.doc.description||''
-  const items=collection.items,photos=collection.photos.map(p=>({...p})),routes=[],targets=new Map()
-  // Fetch GeoJSON assets together, then apply them in catalog order.
-  const jobs=items.flatMap(item=>item.assets.map(asset=>{
-    const route=asset.kind==='gpx'||asset.roles?.some(r=>['track','route'].includes(r))
-    const data=!route&&asset.kind==='geojson'?read(asset.href).catch(()=>null):undefined
-    return {item,asset,route,data}
-  }))
-  const [body,...loaded]=await Promise.all([text,...jobs.map(job=>job.data)])
-  for(const item of items)targets.set(item.url,{item})
-  jobs.forEach(({item,asset,route},i)=>{
-    if(route)return routes.push({...asset,title:asset.title||item.title})
-    if(asset.kind!=='geojson')return
-    const data=loaded[i]
-    if(!data)return warnings.push(asset.href)
-    const features=data.features||[data]
-    if(features.length&&features.every(f=>/LineString$/.test(f.geometry?.type||f.type))){
-      routes.push({...asset,title:asset.title||item.title,data})
-    }else features.forEach((stop,i)=>{
-      const href=asset.href+(data.features?'#/features/'+i:'')
-      targets.set(href,{item,stop})
-    })
-  })
-  return {body,items,photos,routes,targets,warnings}
-}
-
 function validRoute(data){
   const line=points=>Array.isArray(points)&&points.length>=2&&points.every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[1])<=90)
   switch(data?.type){
@@ -242,7 +222,7 @@ function validRoute(data){
 
 export async function loadRoute({asset,url}){
   const xml=asset.kind==='gpx'
-  const body=asset.data??await read(url,!xml)
+  const body=await read(url,!xml)
   // The GPX converter loads only for GPX routes.
   const data=xml?(await import('@tmcw/togeojson')).gpx(new DOMParser().parseFromString(body,'application/xml')):body
   if(!validRoute(data))throw Error('Invalid route')
