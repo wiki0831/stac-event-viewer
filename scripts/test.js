@@ -15,7 +15,7 @@ try{
     await page.waitForFunction(expected=>{
       const {map}=window.viewer
       return map?.loaded()&&!map.isMoving()&&map.queryRenderedFeatures({
-        layers:['event-point','event-line','event-area']
+        layers:['item-point','item-line','item-area']
       }).length>=expected
     },count)
   }
@@ -24,13 +24,13 @@ try{
     const label=await page.locator('#timeline .clock span').boundingBox()
     assert(Math.abs(title.x-label.x)<1,`Title at ${title.x}, timeline at ${label.x}`)
     const tabs=await page.locator('#tabs').boundingBox()
-    const track=await page.locator('#timeline > .rail, #timeline > .event-scroll').boundingBox()
+    const track=await page.locator('#timeline > .rail, #timeline > .item-scroll').boundingBox()
     const right=tabs.x+tabs.width
     const end=track.x+track.width
     assert(Math.abs(right-end)<1,`Tabs end at ${right}, timeline ends at ${end}`)
   }
   const timelineLayout=()=>page.locator('#timeline').evaluate(host=>
-    ['.clock span','output','.ruler','.event-pins'].map(selector=>{
+    ['.clock span','output','.ruler','.item-pins'].map(selector=>{
       const element=host.querySelector(selector)
       const style=getComputedStyle(element)
       const bounds=element.getBoundingClientRect()
@@ -38,7 +38,7 @@ try{
     }))
   const activeControl=()=>page.locator('.browse-controls [aria-current="page"]')
   async function checkCollectionNav(){
-    assert(await activeControl().evaluate(el=>el.matches('.event-picker')))
+    assert(await activeControl().evaluate(el=>el.matches('.collection-picker')))
     assert.equal(await page.locator('#viewer-tab').innerText(),'Collections')
     const sticky=await page.evaluate(()=>{
       const previous=scrollY
@@ -51,7 +51,7 @@ try{
     })
     assert(sticky.scrollY>0 && sticky.top===0 && Math.abs(sticky.gap)<1,JSON.stringify(sticky))
     const [picker,mapTab,prev,overview,next]=await Promise.all(
-      ['.event-picker select','#viewer-tab','#event-nav [rel=prev]','#event-nav [data-archive]','#event-nav [rel=next]'].map(selector=>
+      ['.collection-picker select','#viewer-tab','#panel-nav [rel=prev]','#panel-nav [data-archive]','#panel-nav [rel=next]'].map(selector=>
         page.locator(selector).boundingBox()))
     if(page.viewportSize().width>740){
       await checkTimelineAlignment()
@@ -62,7 +62,7 @@ try{
       assert(Math.abs(picker.y-mapTab.y)<2)
       const bottoms=await page.evaluate(async()=>{
         await document.fonts.ready
-        return ['#collection-title','.event-picker','#tabs'].map(selector=>
+        return ['#collection-title','.collection-picker','#tabs'].map(selector=>
           document.querySelector(selector).getBoundingClientRect().bottom)
       })
       assert(Math.max(...bottoms)-Math.min(...bottoms)<1,bottoms.join(', '))
@@ -83,7 +83,7 @@ try{
     }
     assert(prev.y===overview.y && overview.y===next.y)
     assert(prev.x<overview.x && overview.x<next.x)
-    const footer=await page.locator('#event-footer a').evaluateAll(links=>
+    const footer=await page.locator('#collection-footer a').evaluateAll(links=>
       links.map(link=>link.getBoundingClientRect().x))
     for(const [i,link] of [prev,overview,next].entries()){
       assert(Math.abs(link.x-footer[i])<1,'Timeline and footer links should line up')
@@ -94,14 +94,14 @@ try{
   page.on('pageerror',e=>errors.push(e.message))
   await page.route('https://tile.openstreetmap.org/**',r=>r.abort())
   const base=server.resolvedUrls.local[0]+'?catalog=https://example.org/'
-  const story=(id,title)=>({
+  const collectionDoc=(id,title)=>({
     id,title,type:'Collection',
     links:[{rel:'self',href:id+'/collection.json'}],
     extent:{temporal:{interval:[['2020-01-01T00:00:00Z','2021-01-01T00:00:00Z']]},
       spatial:{bbox:[[10,20,12,24]]}},
     assets:{essay:{href:id+'/story.md',type:'text/markdown'}}
   })
-  const first=story('north','Northbound'),second=story('south','Southbound')
+  const first=collectionDoc('north','Northbound'),second=collectionDoc('south','Southbound')
   first.color='#3465ab'
   first.display={color:'#ffffff'}
   second.category={color:'#fa8702'}
@@ -133,7 +133,7 @@ try{
     ]},
     '/south/story.md':'Another journey.'
   }
-  // One event belongs to two stories. Count it once and offer both passages.
+  // One Item belongs to two Collections. Count it once and offer both passages.
   docs['/south/items.geojson'].features.push({...docs['/north/items.geojson'].features[0],
     assets:{},links:[{rel:'self',href:'/north/one.json'}]})
   await page.route('https://example.org/**',route=>{
@@ -147,29 +147,29 @@ try{
   })
   const pickerSelect=page.getByLabel('Choose collection',{exact:true})
   await page.goto(base+'catalog.json')
-  await page.waitForSelector('.event-bar')
+  await page.waitForSelector('.collection-bar')
   assert(await pickerSelect.isHidden())
   assert.deepEqual(requests.sort(),['/catalog.json','/collections.json','/north/items.geojson','/south/items.geojson'])
-  assert.equal(await page.locator('.event-pins button').count(),2)
-  await page.locator('.event-pins button').first().click()
-  assert.equal(await page.locator('.event-list strong').first().innerText(),'2 items')
-  assert.equal(await page.locator('.event-list section button').count(),3)
+  assert.equal(await page.locator('.item-pins button').count(),2)
+  await page.locator('.item-pins button').first().click()
+  assert.equal(await page.locator('.item-list strong').first().innerText(),'2 items')
+  assert.equal(await page.locator('.item-list section button').count(),3)
   await page.keyboard.press('Escape')
-  assert.equal(await page.locator('.event-bar').count(),2)
+  assert.equal(await page.locator('.collection-bar').count(),2)
   assert.equal(await page.locator('#collections,.collection-events').count(),0)
   const sort=page.getByLabel('Sort timeline by')
-  const topTitle=()=>page.locator('.event-bar span').first().innerText()
+  const topTitle=()=>page.locator('.collection-bar span').first().innerText()
   assert.deepEqual(await sort.locator('option').evaluateAll(options=>options.map(o=>o.value)),
     ['','-start','start','end','-end','-duration','duration'])
   for(const [key,expected] of [['-start','Southbound'],['start','Northbound'],['end','Northbound'],
     ['-end','Southbound'],['-duration','Southbound'],['duration','Northbound'],['','Northbound']]){
     await sort.selectOption(key)
     assert.equal(await topTitle(),expected)
-    if(key==='-end')assert.match(await page.locator('.event-bar small').first().innerText(),/Present/i)
+    if(key==='-end')assert.match(await page.locator('.collection-bar small').first().innerText(),/Present/i)
   }
   assert.equal(requests.length,4)
   await waitForMarkers(1)
-  assert.deepEqual(await page.locator('.event-bar').evaluateAll(bars=>
+  assert.deepEqual(await page.locator('.collection-bar').evaluateAll(bars=>
     bars.map(bar=>bar.style.getPropertyValue('--tape'))),['#3465ab','#fa8702'])
   const divider=page.getByRole('separator',{name:'Map height'})
   async function dragDivider(delta){
@@ -182,7 +182,7 @@ try{
   }
   const mapHeight=()=>page.locator('#map').evaluate(el=>el.clientHeight)
   const initialHeight=await mapHeight()
-  const firstPin=await page.locator('.event-pins button').first().elementHandle()
+  const firstPin=await page.locator('.item-pins button').first().elementHandle()
   await dragDivider(-100)
   assert(await firstPin.evaluate(pin=>pin.isConnected),'Height changes should preserve timeline markers')
   assert(Math.abs(await mapHeight()-initialHeight+100)<2)
@@ -196,7 +196,7 @@ try{
   await page.waitForFunction(()=>document.querySelector('#map canvas').clientHeight===document.querySelector('#map').clientHeight)
   const {point,colors}=await page.evaluate(async()=>{
     const {map}=await import(document.querySelector('script[src*="main.js"]').src)
-    const features=map.getSource('events')
+    const features=map.getSource('items')
     const data=await features.getData()
     return {point:data.features.map(f=>f.geometry),colors:data.features.map(f=>f.properties.color)}
   })
@@ -206,31 +206,31 @@ try{
   await waitForMarkers(2)
   const marker=await page.evaluate(()=>window.viewer.map.project([11,22]))
   await page.locator('#map').click({position:marker})
-  await page.locator('.map-stories a').first().click()
+  await page.locator('.map-choices a').first().click()
   await page.waitForSelector('article')
   assert.deepEqual(await timelineLayout(),desktopLayout)
   const dateBox=await page.locator('.clock output').boundingBox()
   const rulerBox=await page.locator('.ruler').boundingBox()
   assert.equal(rulerBox.x-dateBox.x-dateBox.width,16)
-  assert.equal(new URL(page.url()).searchParams.get('story'),'north')
-  assert.equal(new URL(page.url()).searchParams.get('event'),'one')
-  assert.equal(await page.locator('.event-picker').evaluate(el=>el.style.getPropertyValue('--event-color')),'#3465ab')
+  assert.equal(new URL(page.url()).searchParams.get('collection'),'north')
+  assert.equal(new URL(page.url()).searchParams.get('item'),'one')
+  assert.equal(await page.locator('.collection-picker').evaluate(el=>el.style.getPropertyValue('--collection-color')),'#3465ab')
   await checkCollectionNav()
   assert.equal(requests.filter(p=>p==='/north/items.geojson').length,1)
   assert(!requests.includes('/south/story.md'))
   assert(!requests.includes('/north/one.json'))
   assert.equal(await page.locator('article a').first().getAttribute('href'),'https://example.org/source.html')
   assert.equal(await page.locator('article script,.item-details,#preview-controls').count(),0)
-  assert.equal(await page.locator('[data-event]').count(),2)
-  assert.equal(await page.locator('.event-pins button').count(),2)
-  const interval=page.locator('.event-pins .interval-pin')
+  assert.equal(await page.locator('[data-passage]').count(),2)
+  assert.equal(await page.locator('.item-pins button').count(),2)
+  const interval=page.locator('.item-pins .interval-pin')
   assert.equal(await interval.count(),1)
-  assert.equal(await page.locator('.event-pins button').first().innerText(),'◆')
+  assert.equal(await page.locator('.item-pins button').first().innerText(),'◆')
   assert.match(await page.locator('.ruler').innerText(),/Feb 2, 2020 – Feb 6, 2020/)
   await interval.click({position:{x:51,y:15}})
   assert.equal(await interval.getAttribute('aria-current'),'true')
   assert.equal(await page.locator('.clock output').innerText(),'Feb 2, 2020 – Feb 6, 2020')
-  await page.waitForSelector('[data-event="one#stop"][aria-current]')
+  await page.waitForSelector('[data-passage="one#stop"][aria-current]')
   await page.locator('figure button').click()
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='First day')
   await page.locator('figure button').click()
@@ -250,7 +250,7 @@ try{
   await page.waitForSelector('article')
   assert(await pickerSelect.isEnabled())
   assert.equal(requests.filter(p=>p.endsWith('story.md')).length,1)
-  await page.locator('#event-footer [rel=next]').click()
+  await page.locator('#collection-footer [rel=next]').click()
   await page.getByText('Another journey.').waitFor()
   assert.equal(await page.locator('#detail h2').innerText(),'Southbound')
   const assetTab=page.locator('#gallery-tab')
@@ -258,26 +258,26 @@ try{
   assert(await assetTab.isVisible())
   assert.equal(await assetTab.getAttribute('aria-disabled'),'true')
   assert.equal(await assetTab.getAttribute('href'),null)
-  await page.locator('#event-footer [rel=prev]').click()
-  await page.waitForSelector('[data-event]')
+  await page.locator('#collection-footer [rel=prev]').click()
+  await page.waitForSelector('[data-passage]')
   assert(await assetTab.isEnabled())
   assert.match(await assetTab.getAttribute('href'),/view=Asset/)
   await page.click('#viewer-tab')
   assert.equal(await activeControl().getAttribute('id'),'viewer-tab')
-  await page.waitForSelector('.event-bar')
+  await page.waitForSelector('.collection-bar')
   assert.equal(await page.locator('#viewer-tab').innerText(),'Collections')
-  await page.locator('.event-pins button').last().click()
-  await page.waitForSelector('[data-event="three"][aria-current]')
-  assert.equal(new URL(page.url()).searchParams.get('event'),'three')
-  await page.locator('#event-footer [data-archive]').click()
-  await page.waitForSelector('.event-bar')
+  await page.locator('.item-pins button').last().click()
+  await page.waitForSelector('[data-passage="three"][aria-current]')
+  assert.equal(new URL(page.url()).searchParams.get('item'),'three')
+  await page.locator('#collection-footer [data-archive]').click()
+  await page.waitForSelector('.collection-bar')
   await page.setViewportSize({width:390,height:840})
   assert(await pickerSelect.isHidden())
   assert(await page.locator('#collection-title').isVisible())
   assert(await page.locator('#tabs').isVisible())
   await sort.selectOption('start')
   const mobileLayout=await timelineLayout()
-  await page.locator('.event-bar').first().click()
+  await page.locator('.collection-bar').first().click()
   await page.waitForSelector('article')
   assert.deepEqual(await timelineLayout(),mobileLayout)
   // A collection opens on both locations. Scrolling starts following the first stop.
@@ -287,15 +287,15 @@ try{
   assert.equal(await page.locator('#pin-map').count(),0)
   for(let pass=0;pass<2;pass++){
     if(pass)await page.evaluate(()=>scrollTo(0,0))
-    await page.locator('[data-event][aria-current]').waitFor({state:'detached'})
+    await page.locator('[data-passage][aria-current]').waitFor({state:'detached'})
     await waitForCenter(10.5)
     assert.equal(await mapHeight(),fullHeight)
     await page.evaluate(()=>scrollTo(0,100))
-    await page.waitForSelector('[data-event="one"][aria-current]')
+    await page.waitForSelector('[data-passage="one"][aria-current]')
     await waitForCenter(11)
     assert.equal(await mapHeight(),fullHeight)
   }
-  const pointBox=await page.locator('.event-pins button').first().boundingBox()
+  const pointBox=await page.locator('.item-pins button').first().boundingBox()
   const intervalBox=await interval.boundingBox()
   assert(pointBox.x+pointBox.width<intervalBox.x && intervalBox.width>pointBox.width)
   assert(await divider.isVisible())
@@ -318,7 +318,7 @@ try{
   await page.reload()
   await page.waitForSelector('article')
   assert.equal(await mapHeight(),customHeight)
-  assert.equal(await page.locator('.event-picker select').inputValue(),'/'+new URL(page.url()).search)
+  assert.equal(await page.locator('.collection-picker select').inputValue(),'/'+new URL(page.url()).search)
   await checkCollectionNav()
   assert.equal(new URL(page.url()).searchParams.get('sortby'),'start')
   docs['/collections.json'].links=[{rel:'http://www.opengis.net/def/rel/ogc/1.0/sortables',href:'sortables.json'}]
@@ -328,12 +328,15 @@ try{
   assert.equal(await topTitle(),'Northbound')
   assert.equal(await sort.locator('option:checked').innerText(),'Catalog order')
   assert.equal(await sort.locator('option[value="custom.year"]').count(),0)
-  await page.goto(base+'catalog.json&story=north&event=one%23stop')
-  await page.waitForSelector('[data-event="one#stop"][aria-current]')
+  await page.goto(base+'catalog.json&collection=north&item=one%23stop')
+  await page.waitForSelector('[data-passage="one#stop"][aria-current]')
+  // Upgrade links from earlier versions in place.
   await page.goto(base+'catalog.json&story=north&moment=stop')
-  await page.waitForSelector('[data-event="one#stop"][aria-current]')
-  assert.equal(new URL(page.url()).searchParams.get('event'),'stop')
-  assert(!new URL(page.url()).searchParams.has('moment'))
+  await page.waitForSelector('[data-passage="one#stop"][aria-current]')
+  const upgraded=new URL(page.url()).searchParams
+  assert.equal(upgraded.get('collection'),'north')
+  assert.equal(upgraded.get('item'),'stop')
+  assert(!['story','event','moment'].some(key=>upgraded.has(key)))
   // Include non-cover images and show both destinations for shared assets.
   const shared=docs['/south/items.geojson'].features.at(-1)
   shared.assets={cover:{href:'../north/cover.png'},extra:{href:'extra.png'}}
@@ -344,7 +347,7 @@ try{
   assert.equal(await mapRequests(),0,'Opening Asset directly should skip MapLibre')
   assert.equal(await page.locator('#photos .print').count(),2)
   await page.locator('#photos button').first().click()
-  assert.equal(await page.locator('#photo-stories a').count(),2)
+  assert.equal(await page.locator('#photo-collections a').count(),2)
   await page.keyboard.press('Escape')
   await page.locator('#photos a').first().click()
   await page.waitForSelector('article img')
@@ -361,8 +364,8 @@ try{
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   await pickerSelect.selectOption({label:'All'})
   await page.locator('#photos .print').nth(1).waitFor()
-  assert.equal(new URL(page.url()).searchParams.has('story'),false)
-  assert.equal(await page.locator('.event-picker strong').innerText(),'All')
+  assert.equal(new URL(page.url()).searchParams.has('collection'),false)
+  assert.equal(await page.locator('.collection-picker strong').innerText(),'All')
   await pickerSelect.selectOption({label:'Northbound'})
   await page.waitForFunction(()=>document.querySelectorAll('#photos .print').length===1)
   assert.equal(new URL(page.url()).searchParams.get('view'),'Asset')
@@ -375,9 +378,9 @@ try{
   docs['/plain.json']={type:'Catalog',links:[{rel:'child',href:'south/collection.json'}]}
   docs['/south/collection.json']={...second,links:[],assets:{essay:{href:'story.md'}}}
   await page.goto(base+'plain.json')
-  await page.locator('.event-bar').click()
+  await page.locator('.collection-bar').click()
   await page.getByText('Another journey.').waitFor()
-  // A static Collection with no story, custom properties or bundles.
+  // A static Collection with no Markdown, custom properties or bundles.
   docs['/rain/collection.json']={
     type:'Collection',stac_version:'1.0.0',id:'rain',license:'CC0-1.0',extent:first.extent,
     description:'Daily **rainfall**. [Notes](notes.html)',
@@ -390,17 +393,17 @@ try{
   }
   await page.goto(base+'rain/collection.json')
   await waitForMarkers(1)
-  assert.equal(await page.locator('.event-pins button').count(),1)
+  assert.equal(await page.locator('.item-pins button').count(),1)
   await divider.click()
-  await page.locator('.event-bar').click()
-  await page.waitForSelector('article [data-event="gauge"]')
+  await page.locator('.collection-bar').click()
+  await page.waitForSelector('article [data-passage="gauge"]')
   assert(await page.locator('#map').isVisible())
   await page.waitForFunction(()=>window.viewer.map.getZoom()===5.5&&Math.abs(window.viewer.map.getCenter().lng-11)<1e-6)
   assert.equal(await page.locator('article strong').innerText(),'rainfall')
   assert.equal(await page.locator('article a').getAttribute('href'),'https://example.org/rain/notes.html')
   assert.match(await page.locator('article').innerText(),/Station A/i)
-  await page.goto(base+'rain/collection.json&story=missing')
-  await page.waitForSelector('.event-bar')
+  await page.goto(base+'rain/collection.json&collection=missing')
+  await page.waitForSelector('.collection-bar')
   assert(await page.locator('#map').isHidden())
   await divider.click()
   assert(await page.locator('#map').isVisible())
@@ -423,12 +426,12 @@ try{
   }
   await clickMarker(pair[1])
   assert.equal(new URL(page.url()).searchParams.get('point'),'1')
-  await page.waitForSelector('[data-event="gauge"][aria-current]')
+  await page.waitForSelector('[data-passage="gauge"][aria-current]')
   await waitForMarkers(2)
   await clickMarker(pair[0])
   assert.equal(new URL(page.url()).searchParams.get('point'),'0')
   await page.reload()
-  await page.waitForSelector('[data-event="gauge"][aria-current]')
+  await page.waitForSelector('[data-passage="gauge"][aria-current]')
   await waitForMarkers(1)
   await waitForCenter(10.8)
   docs['/rain/collection.json'].description='[West](stops.geojson#/features/0)\n\n[East](stops.geojson#/features/1)'
@@ -436,18 +439,18 @@ try{
   docs['/rain/stops.geojson']={type:'FeatureCollection',features:pair.map((coordinates,id)=>({
     type:'Feature',id:String(id),properties:{},geometry:{type:'Point',coordinates}
   }))}
-  await page.goto(base+'rain/collection.json&story=rain&event=gauge&point=1')
-  await page.waitForSelector('[data-event="gauge#1"][aria-current]')
+  await page.goto(base+'rain/collection.json&collection=rain&item=gauge&point=1')
+  await page.waitForSelector('[data-passage="gauge#1"][aria-current]')
   docs['/catalog.json'].links=[{rel:'data',href:'collections.json'}]
-  docs['/collections.json'].collections=Array.from({length:50},(_,i)=>story('s'+i,'Story '+i))
+  docs['/collections.json'].collections=Array.from({length:50},(_,i)=>collectionDoc('s'+i,'Story '+i))
   await page.goto(base+'catalog.json')
-  await page.waitForSelector('.event-bar')
-  assert.equal(await page.locator('.event-bar').count(),50)
-  const rowHeight=()=>page.locator('.event-rows').evaluate(el=>el.clientHeight)
+  await page.waitForSelector('.collection-bar')
+  assert.equal(await page.locator('.collection-bar').count(),50)
+  const rowHeight=()=>page.locator('.collection-rows').evaluate(el=>el.clientHeight)
   await dragDivider(-75)
   const savedHeight=await mapHeight()
   await page.reload()
-  await page.waitForSelector('.event-bar')
+  await page.waitForSelector('.collection-bar')
   assert.equal(await mapHeight(),savedHeight)
   const before=await rowHeight()
   await divider.press('Home')
@@ -455,7 +458,7 @@ try{
   for(const size of [{width:1831,height:1282},{width:390,height:840}]){
     await page.setViewportSize(size)
     if(size.width>740)await checkTimelineAlignment()
-    const rows=await page.locator('.event-rows').boundingBox()
+    const rows=await page.locator('.collection-rows').boundingBox()
     const gap=size.height-rows.y-rows.height
     assert(gap>=0 && gap<=16,`Unexpected timeline bottom gap: ${gap}px`)
   }
@@ -463,7 +466,7 @@ try{
   await page.reload()
   await page.getByText(/exceeds the limit of 50 collections/).waitFor()
   assert.deepEqual(errors,[])
-  console.log('Story overview, reader, map, timeline, assets and catalog limits passed')
+  console.log('Collection overview, reader, map, timeline, assets and catalog limits passed')
 }finally{
   await browser?.close()
   await server.close()

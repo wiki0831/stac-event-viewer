@@ -1,0 +1,308 @@
+import {markerColors} from './colors.js'
+import {collectionLink} from './navigation.js'
+import {$,isPlainClick} from './dom.js'
+
+// The map, its status line and its Follow and All locations controls.
+const box=$('#map'),controls=$('#controls'),follow=$('#follow'),status=$('#status'),allStops=$('#all-stops')
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+const empty={type:'FeatureCollection',features:[]}
+// scripts/test.js reads this live binding through main.js.
+export let map
+let Marker,ready,popup,deferredFit,pendingFit,pointFocus,collection,extent,generation=0
+let items=[],visit=()=>{},jump=()=>{}
+const counts=[]
+
+export const pointsOf=geometry=>geometry?.type==='MultiPoint'?geometry.coordinates:
+  geometry?.type==='Point'?[geometry.coordinates]:[]
+
+export function pointIndex(geometry,coordinates){
+  if(!coordinates)return -1
+  return pointsOf(geometry).findIndex(p=>p[0]===coordinates[0]&&p[1]===coordinates[1])
+}
+
+function locations(d){
+  const mapped=d.passages.filter(f=>f.geometry)
+  return mapped.length?mapped:d.geometry?[d]:[]
+}
+
+// items: catalog Items for the overview. visit(href) opens a link, jump(id) selects a passage.
+export function setupMap(options){
+  ({items,visit,jump}=options)
+}
+
+function resize(){
+  if(!map||!box.offsetHeight)return
+  const canvas=map.getCanvas()
+  if(canvas.clientWidth!==box.clientWidth||canvas.clientHeight!==box.clientHeight){
+    // Resizing clears the canvas. Redraw now so the cleared frame is never painted.
+    map.resize().redraw()
+  }
+  if(deferredFit){
+    fit(deferredFit)
+    deferredFit=null
+  }
+}
+new ResizeObserver(resize).observe(box)
+
+// Keep page scrolling over the pinned map. Trackpad pinches arrive as Ctrl+wheel.
+box.addEventListener('wheel',e=>{
+  if(collection && !e.ctrlKey)e.stopPropagation()
+},{capture:true,passive:true})
+
+allStops.onclick=()=>{
+  if(!map||!extent)return
+  follow.checked=false
+  fit(extent)
+  status.textContent='All locations'
+}
+
+function openPopup(lib,lngLat,choices){
+  popup?.remove()
+  const links=document.createElement('nav')
+  links.className='map-choices'
+  links.setAttribute('aria-label','Items at this location')
+  for(const {collection,item,href} of choices){
+    const link=document.createElement('a')
+    link.textContent=item.title+' · '+collection.title
+    link.href=href
+    link.onclick=e=>{
+      if(!isPlainClick(e))return
+      e.preventDefault()
+      visit(link.href)
+    }
+    links.append(link)
+  }
+  popup=new lib.Popup({offset:12}).setLngLat(lngLat).setDOMContent(links).addTo(map)
+}
+
+async function init(){
+  const {default:lib}=await import('maplibre-gl')
+  await import('maplibre-gl/dist/maplibre-gl.css')
+  const theme=getComputedStyle(box)
+  const routeColor=theme.getPropertyValue('--route-color').trim()
+  map=new lib.Map({container:box,trackResize:false,attributionControl:{compact:false},center:[0,18],zoom:1,style:{version:8,sources:{
+    tiles:{
+      type:'raster',tileSize:256,maxzoom:19,
+      tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+    },
+    items:{type:'geojson',data:empty},tracks:{type:'geojson',data:empty}},layers:[
+    {id:'paper',type:'background',paint:{'background-color':theme.getPropertyValue('--map-background').trim()}},
+    {id:'tiles',type:'raster',source:'tiles',paint:{'raster-saturation':-0.57,'raster-contrast':-0.06}},
+    {id:'line',type:'line',source:'tracks',filter:['==','$type','LineString'],paint:{'line-width':5,'line-color':routeColor}},
+    {id:'item-area',source:'items',type:'fill',filter:['==','$type','Polygon'],paint:{'fill-color':['get','color'],'fill-opacity':0.2}},
+    {id:'item-line',source:'items',type:'line',filter:['!=','$type','Point'],paint:{'line-width':4,'line-color':['get','color']}},
+    {id:'item-point',source:'items',type:'circle',filter:['==','$type','Point'],paint:{
+      'circle-color':['get','color'],
+      'circle-stroke-color':['get','outline'],'circle-stroke-width':3,
+      'circle-radius':9}},
+    {id:'points',type:'circle',source:'tracks',filter:['==','$type','Point'],paint:{'circle-radius':7,'circle-color':routeColor}},
+    // The fill is the center dot. The stroke supplies the collection color.
+    {id:'active-item',source:'items',type:'circle',filter:['==','ref',''],paint:{
+      'circle-radius':5,'circle-color':['get','outline'],
+      'circle-stroke-width':11,'circle-stroke-color':['get','color']}}
+  ]}})
+  Marker=lib.Marker
+  map.addControl(new lib.NavigationControl({showCompass:false}))
+  map.on('click',e=>{
+    const hits=map.queryRenderedFeatures(e.point,{layers:['item-point','item-line','item-area']})
+    // Overlapping circles can return several points from the same Item.
+    const distance=f=>f.geometry.type==='Point'?map.project(f.geometry.coordinates).dist(e.point):Infinity
+    hits.sort((a,b)=>distance(a)-distance(b))
+    const [hit]=hits
+    if(!hit)return
+    if(!collection){
+      const nearest=new Map()
+      for(const {properties:{ref,point}} of hits){
+        if(!nearest.has(ref))nearest.set(ref,point)
+      }
+      const choices=items.filter(item=>nearest.has(item.url)).flatMap(item=>
+        item.collections.map(collection=>({collection,item,href:collectionLink(collection,item,nearest.get(item.url))})))
+      if(choices.length===1)visit(choices[0].href)
+      else if(choices.length)openPopup(lib,e.lngLat,choices)
+      return
+    }
+    const active=$('[data-passage][aria-current]')?.dataset.passage
+    const target=hits.find(f=>f.properties.ref!==active&&distance(f)===distance(hit))||hit
+    const {ref,point}=target.properties
+    const passage=collection.passages.find(f=>f.id===ref)
+    if(!passage)return
+    const coordinates=passage.geometry.type==='MultiPoint'?passage.geometry.coordinates[point]:null
+    pointFocus=coordinates?{id:ref,coordinates}:null
+    history.replaceState(history.state,'',collectionLink(collection,passage,point))
+    jump(ref)
+  })
+  map.on('movestart',e=>{if(e.originalEvent)follow.checked=false})
+  await new Promise(resolve=>map.once('style.load',resolve))
+}
+
+// Resolves once the map can draw. A failed load is cleared so the next view retries it.
+export const mapReady=()=>ready??=init().catch(error=>{ready=null;throw error})
+
+function draw(data,focus=true){
+  map.getSource('tracks').setData(data)
+  if(focus)fit(data)
+}
+
+function bounds(data){
+  // Update the extremes in place. Long GPX tracks can have many thousands of points.
+  let west=Infinity,south=Infinity,east=-Infinity,north=-Infinity
+  function extend(o){
+    if(Array.isArray(o)){
+      if(typeof o[0]==='number'){
+        if(o[0]<west)west=o[0]
+        if(o[0]>east)east=o[0]
+        if(o[1]<south)south=o[1]
+        if(o[1]>north)north=o[1]
+      }else for(const child of o)extend(child)
+    }else if(o)extend(o.geometry||o.coordinates||o.features||o.geometries)
+  }
+  extend(data)
+  return [west,south,east,north]
+}
+
+function mapFeatures(d){
+  return locations(d).flatMap(location=>{
+    const properties={...markerColors(d),ref:location===d?undefined:location.id}
+    const geometry=location.geometry
+    if(geometry.type!=='MultiPoint')return [{type:'Feature',geometry,properties}]
+    return geometry.coordinates.map((coordinates,point)=>({
+      type:'Feature',geometry:{type:'Point',coordinates},properties:{...properties,point}
+    }))
+  })
+}
+
+function fit(data){
+  if(box.hidden){deferredFit=data;return}
+  const maxZoom=['Polygon','MultiPolygon'].includes(data.type)?18:collection?5.5:13
+  if(data.type==='Point'){
+    map.jumpTo({center:data.coordinates,zoom:maxZoom})
+    return
+  }
+  const area=bounds(data)
+  const inset=Math.min(58,Math.floor(box.clientHeight*.34))
+  const padding=collection?{top:inset,bottom:32,left:32,right:32}:{top:20,bottom:38,left:24,right:24}
+  if(data.type==='MultiPoint'){
+    // Leave a clear area between the location controls and the zoom buttons.
+    if(controls.clientWidth<box.clientWidth/2){
+      padding.left=controls.offsetLeft+controls.offsetWidth+20
+      padding.right=60
+      padding.top=27
+      padding.bottom=30
+    }else padding.top=controls.offsetTop+controls.offsetHeight+30
+  }
+  if(area.every(Number.isFinite))map.fitBounds(area,{padding,maxZoom,duration:reducedMotion.matches?0:650})
+}
+
+function overview(){
+  map.setFilter('active-item',['==','ref',''])
+  const features=[],places=new Map()
+  for(const item of items){
+    const geometry=item.geometry
+    if(!geometry)continue
+    const properties={...markerColors(item.collections[0]),ref:item.url}
+    const points=pointsOf(geometry)
+    if(!points.length)features.push({type:'Feature',geometry,properties})
+    for(const [index,coordinates] of points.entries()){
+      const key=coordinates.slice(0,2).join(',')
+      if(!places.has(key))places.set(key,{coordinates,urls:new Set()})
+      const {urls}=places.get(key)
+      if(urls.has(item.url))continue
+      urls.add(item.url)
+      features.push({type:'Feature',geometry:{type:'Point',coordinates},
+        properties:geometry.type==='MultiPoint'?{...properties,point:index}:properties})
+    }
+  }
+  for(const {coordinates,urls} of places.values()){
+    if(urls.size<2)continue
+    const element=document.createElement('span')
+    element.className='item-count'
+    element.textContent=urls.size
+    counts.push(new Marker({element}).setLngLat(coordinates).addTo(map))
+  }
+  map.getSource('items').setData({...empty,features})
+  draw(empty,false)
+  if(features.length)fit({...empty,features})
+  status.textContent=features.length?'':'No mapped items'
+}
+
+export const closePopup=()=>popup?.remove()
+export const following=()=>follow.checked
+
+// Switch to a collection, or to the overview when d is undefined. Starts loading the map.
+export function setCollection(d){
+  generation++
+  cancelAnimationFrame(pendingFit)
+  collection=d
+  deferredFit=null
+  pointFocus=null
+  const stops=d?locations(d).map(f=>f.geometry):[]
+  extent=stops.length>1?{type:'GeometryCollection',geometries:stops}:stops[0]
+  allStops.hidden=!stops.length||!d?.passages.length
+  follow.parentElement.hidden=!d||(!d.blocks.some(b=>b.kind==='route')&&!d.passages?.some(f=>f.geometry))
+  follow.checked=true
+  status.textContent=''
+  mapReady()
+}
+
+// Draw the view chosen by setCollection, or the overview. Returns false if the map failed or the view changed meanwhile.
+export async function drawView(){
+  const current=generation
+  try{
+    await mapReady()
+    if(current!==generation)return false
+    for(const marker of counts.splice(0))marker.remove()
+    // Switching views can change the map size before ResizeObserver runs.
+    if(map.getCanvas().clientHeight!==box.clientHeight)resize()
+    if(!collection){
+      overview()
+      return true
+    }
+    const features=mapFeatures(collection)
+    map.setFilter('active-item',['==','ref',''])
+    map.getSource('items').setData({...empty,features})
+    draw(empty,false)
+    status.textContent=collection.geometry||features.length?'':'Location pending'
+    if(extent)fit(extent)
+    return true
+  }catch(e){
+    console.error(e)
+    status.textContent='Map unavailable'
+    return false
+  }
+}
+
+// Highlight one point of a MultiPoint item, as chosen by a link or a map click.
+export function focusPoint(id,coordinates){
+  pointFocus={id,coordinates}
+}
+
+export function showPassage(passage,explicit){
+  if(!map?.getSource('items'))return
+  if(pointFocus?.id!==passage.id)pointFocus=null
+  const filter=['==','ref',passage.id]
+  const index=passage.geometry?.type==='MultiPoint'?pointIndex(passage.geometry,pointFocus?.coordinates):-1
+  map.setFilter('active-item',index>=0?['all',filter,['==','point',index]]:filter)
+  status.textContent=passage.geometry?passage.properties.title:''
+  cancelAnimationFrame(pendingFit)
+  if(!passage.geometry || (!explicit && !follow.checked))return
+  const geometry=pointFocus?{type:'Point',coordinates:pointFocus.coordinates}:passage.geometry
+  pendingFit=requestAnimationFrame(()=>fit(geometry))
+}
+
+// The reader scrolled back to the collection title.
+export function showWholeCollection(){
+  cancelAnimationFrame(pendingFit)
+  pointFocus=null
+  if(!map?.getSource('items'))return
+  map.setFilter('active-item',['==','ref',''])
+  if(!extent||!follow.checked)return
+  draw(empty,false)
+  status.textContent=''
+  fit(extent)
+}
+
+export function showRoute(data,{manual,title}){
+  draw(data,manual||!pointFocus)
+  status.textContent=title||'Route selected'
+}

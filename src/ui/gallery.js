@@ -1,28 +1,28 @@
 import '../styles/gallery.css'
-import {storyLink,updatePicker} from './navigation.js'
+import {collectionLink,updatePicker} from './navigation.js'
 import {$,isPlainClick} from './dom.js'
 
-export function setupGallery(stories,navigate){
+export function setupGallery(collections,navigate){
   const gallery=$('#gallery'),main=$('main'),grid=$('#photos')
   const dialog=$('#gallery dialog'),collectionsTab=$('#viewer-tab'),galleryTab=$('#gallery-tab')
   const dialogImage=dialog.querySelector('img')
   let index=0,readerY=0,galleryY=0
   const caption=p=>p.caption||p.title||p.alt||p.id
   let photos=[]
-  function galleryPhotos(story){
+  function galleryPhotos(collection){
     const images=new Map()
-    for(const source of story?[story]:stories){
+    for(const source of collection?[collection]:collections){
       for(const photo of source.photos){
         if(!images.has(photo.href))images.set(photo.href,{...photo,links:[]})
-        images.get(photo.href).links.push({story:source,event:photo.event})
+        images.get(photo.href).links.push({collection:source,item:photo.item})
       }
     }
     return [...images.values()]
   }
-  function photoLink(p,{story,event}=p.links[0]){
+  function photoLink(p,{collection,item}=p.links[0]){
     const a=document.createElement('a')
-    a.href=storyLink(story,event)+'&photo='+encodeURIComponent(p.id)
-    a.textContent=story.title
+    a.href=collectionLink(collection,item)+'&photo='+encodeURIComponent(p.id)
+    a.textContent=collection.title
     a.onclick=e=>{
       if(!isPlainClick(e))return
       e.preventDefault()
@@ -46,7 +46,7 @@ export function setupGallery(stories,navigate){
     dialogImage.alt=p.alt||caption(p)
     dialogImage.src=p.href
     dialog.querySelector('p').textContent=caption(p)
-    $('#photo-stories').replaceChildren(...p.links.map(link=>photoLink(p,link)))
+    $('#photo-collections').replaceChildren(...p.links.map(link=>photoLink(p,link)))
     dialog.querySelector('span').textContent=(index+1)+' / '+photos.length
     if(!dialog.open)dialog.showModal()
   }
@@ -74,9 +74,9 @@ export function setupGallery(stories,navigate){
     }
     img.src=p.href
     open.replaceChildren(img)
-    const {story}=p.links[0]
-    open.title='Read '+story.title
-    open.setAttribute('aria-label','Read '+story.title+' — '+caption(p))
+    const {collection}=p.links[0]
+    open.title='Read '+collection.title
+    open.setAttribute('aria-label','Read '+collection.title+' — '+caption(p))
     tile.append(open)
     const expand=document.createElement('button')
     expand.innerHTML='<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 8V2h6m4 0h6v6M2 12v6h6m4 0h6v-6"/></svg>'
@@ -92,17 +92,17 @@ export function setupGallery(stories,navigate){
   }
   function updateLinks(){
     const url=new URL(location.href)
-    const overview=storyLink()
+    const overview=collectionLink()
     for(const link of document.querySelectorAll('[data-archive]'))link.href=overview
     collectionsTab.href=overview
     url.searchParams.set('view','Asset')
     if(galleryTab.hasAttribute('aria-disabled'))galleryTab.removeAttribute('href')
     else galleryTab.href=url
   }
-  function sync(story,sameReader){
+  function sync(collection,sameReader){
     const url=new URL(location.href)
     const active=['Asset','Gallery'].includes(url.searchParams.get('view'))
-    const hasPhotos=story?story.photos.length:stories.some(s=>s.photos.length)
+    const hasPhotos=collection?collection.photos.length:collections.some(s=>s.photos.length)
     if(active||hasPhotos)galleryTab.removeAttribute('aria-disabled')
     else galleryTab.setAttribute('aria-disabled','true')
     const wasGallery=!gallery.hidden
@@ -112,16 +112,16 @@ export function setupGallery(stories,navigate){
     gallery.hidden=!active
     main.hidden=active
     updateLinks()
-    const picker=$('.event-picker')
-    updatePicker(picker,stories,story,active)
-    const current=active?galleryTab:story?picker:collectionsTab
+    const picker=$('.collection-picker')
+    updatePicker(picker,collections,collection,active)
+    const current=active?galleryTab:collection?picker:collectionsTab
     for(const control of [collectionsTab,galleryTab,picker]){
       if(control===current)control.setAttribute('aria-current','page')
       else control.removeAttribute('aria-current')
     }
     if(active){
       if(wasGallery)galleryY=0
-      photos=galleryPhotos(story)
+      photos=galleryPhotos(collection)
       draw()
       scrollTo(0,galleryY)
       return true
@@ -130,7 +130,7 @@ export function setupGallery(stories,navigate){
       grid.replaceChildren()
       photos=[]
       dialogImage.removeAttribute('src')
-      $('#photo-stories').replaceChildren()
+      $('#photo-collections').replaceChildren()
     }
     if(wasGallery && sameReader){
       scrollTo(0,readerY)

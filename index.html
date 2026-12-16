@@ -2,7 +2,7 @@
 <body>
 <header><div class="wrap"><a data-archive id="collection-title"></a>
 <div class="browse-controls">
-<div class="event-picker" hidden><strong aria-hidden="true">Choose collection</strong><select disabled aria-label="Choose collection"></select></div>
+<div class="collection-picker" hidden><strong aria-hidden="true">Choose collection</strong><select disabled aria-label="Choose collection"></select></div>
 <nav id="tabs" aria-label="Browse"><a href="?" id="viewer-tab">Collections</a><a href="?view=Asset" id="gallery-tab">Asset</a></nav>
 </div>
 </div></header>
@@ -10,7 +10,7 @@
 <section hidden id="gallery" class="wrap" aria-label="Asset">
 <div id="photos" class="strip"></div>
 <dialog aria-label="Asset preview"><form method="dialog"><button>Close ×</button></form>
-<img alt=""><div class="preview-unavailable" role="status">Preview unavailable</div><p></p><div id="photo-stories"></div><nav><button id="previous">← Previous</button><span></span><button id="next">Next →</button></nav></dialog>
+<img alt=""><div class="preview-unavailable" role="status">Preview unavailable</div><p></p><div id="photo-collections"></div><nav><button id="previous">← Previous</button><span></span><button id="next">Next →</button></nav></dialog>
 </section>
 <main>
 <section id="panel" aria-label="Map and timeline">
@@ -28,12 +28,12 @@
 <a rel="next" aria-label="Next collection"><span>Next</span></a>
 </template>
 <div class="nav-drawer">
-<nav class="collection-nav" id="event-nav" aria-label="Collection navigation" hidden></nav>
+<nav class="collection-nav" id="panel-nav" aria-label="Collection navigation" hidden></nav>
 </div>
 </section>
 <div class="wrap" id="content">
 <div id="detail"></div>
 <div id="results"></div>
-<nav class="collection-nav" id="event-footer" aria-label="End of collection" hidden></nav>
+<nav class="collection-nav" id="collection-footer" aria-label="End of collection" hidden></nav>
 </div>
 </main><script type="module" src="/src/main.js"></script></body></html>

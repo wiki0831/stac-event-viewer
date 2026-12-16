@@ -3,10 +3,9 @@ const palette=['#c2cca1','#e39968','#83bac4','#e8ba61','#bb9cc9','#68a482',
   '#b45948','#7893bf','#e9cb9d','#689794','#d48e9e','#a7afcf']
 export const isHexColor=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)
 
-export function eventColor(event){
-  for(const color of [event?.color,event?.collection?.color])
-    if(isHexColor(color))return color
-  const identity=event?.collection?.id||event?.id||''
+export function displayColor(collection){
+  if(isHexColor(collection?.color))return collection.color
+  const identity=collection?.id||''
   let hash=0
   for(const char of identity)hash=(31*hash+char.codePointAt(0))>>>0
   return palette[hash%palette.length]
@@ -21,8 +20,8 @@ function isLight(color){
   return luminance>0.179
 }
 
-export function markerColors(event){
-  const color=eventColor(event)
+export function markerColors(collection){
+  const color=displayColor(collection)
   return {color,outline:isLight(color)?'#232820':'#fff6de'}
 }
 

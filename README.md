@@ -36,7 +36,7 @@ Anyone who can reach the dev server can access the entire proxied server. Use a 
 - **Previous** and **Next** follow the selected sort order. **Collections** returns to the Collection list.
 - The **Asset** tab shows supported images across Collections, listing shared images once. Use the header picker to filter by Collection or select **All** to see the full gallery. The tab is disabled when there are no images. The viewer does not render GeoTIFF rasters.
 
-Existing links use `?catalog=…&story=collection-id&event=item-id`. Both IDs are optional. Clicking a MultiPoint marker adds a zero-based coordinate index such as `&point=1` for the second point. The viewer centers on that coordinate and opens its matching passage when available. For an annotated feature, use `&event=item-id%23feature-id`, where `%23` encodes the separator.
+Links use `?catalog=…&collection=collection-id&item=item-id`. Both IDs are optional. Clicking a MultiPoint marker adds a zero-based coordinate index such as `&point=1` for the second point. The viewer centers on that coordinate and opens its matching passage when available. For an annotated feature, use `&item=item-id%23feature-id`, where `%23` encodes the separator. Links from earlier versions that use `story`, `event` or `moment` are rewritten to these names when opened.
 
 ## Sort Collections
 

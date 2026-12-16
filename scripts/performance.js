@@ -17,23 +17,23 @@ try{
   await page.evaluate(async()=>{
     await import('/src/styles/site.css')
     const {timeline}=await import('/src/ui/timeline.js')
-    const {reader}=await import('/src/ui/events.js')
-    const events=Array.from({length:500},(_,i)=>{
+    const {reader}=await import('/src/ui/reader.js')
+    const passages=Array.from({length:500},(_,i)=>{
       const start=new Date(Date.UTC(1980,i,1)).toISOString().slice(0,10)
       return {id:String(i),properties:{start,end:start,title:'Item '+i}}
     })
     const article=document.querySelector('article')
-    for(const event of events){
+    for(const passage of passages){
       const anchor=document.createElement('div')
-      anchor.dataset.event=event.id
-      anchor.textContent=event.properties.title
+      anchor.dataset.passage=passage.id
+      anchor.textContent=passage.properties.title
       article.append(anchor)
     }
     const host=document.querySelector('#timeline')
     window.bench=()=>{
       const start=performance.now()
-      const dial=timeline(host,[],{id:'demo',events},null,()=>{})
-      const reading=reader(article,new Map(events.map(event=>[event.id,event])),feature=>dial.selectEvent(feature),()=>{})
+      const dial=timeline(host,[],{id:'demo',passages},null,()=>{})
+      const reading=reader(article,new Map(passages.map(passage=>[passage.id,passage])),feature=>dial.selectPassage(feature),()=>{})
       document.body.getBoundingClientRect()
       const rendered=performance.now()
       for(let i=1;i<=100;i++){
@@ -41,7 +41,7 @@ try{
         reading.track()
       }
       const end=performance.now()
-      const active=article.querySelector('[aria-current]').dataset.event
+      const active=article.querySelector('[aria-current]').dataset.passage
       reading.disconnect()
       dial.disconnect()
       return {renderMs:Math.round(rendered-start),scrollMs:Math.round(end-rendered),active}

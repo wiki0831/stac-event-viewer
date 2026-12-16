@@ -1,6 +1,6 @@
 import {datePins} from './date-pins.js'
-import {applyColor,eventColor} from './colors.js'
-import {eventDate,period} from './events.js'
+import {applyColor,displayColor} from './colors.js'
+import {passageDate,period} from '../dates.js'
 import {today} from './dom.js'
 // Use integer calendar months so partial dates retain their original precision.
 const month = (s, end = false) =>
@@ -28,7 +28,7 @@ function timelineFrame(host,{min,max,label,scrollable=false}){
     <div class="rail">
       <div class="ruler"></div>
       <input type="range">
-      <div class="bands event-pins"></div><i aria-hidden="true"></i>
+      <div class="bands item-pins"></div><i aria-hidden="true"></i>
     </div>`
   const rail=host.querySelector('.rail')
   const range=rail.querySelector('input')
@@ -38,7 +38,7 @@ function timelineFrame(host,{min,max,label,scrollable=false}){
   range.setAttribute('aria-label',label)
   if(scrollable){
     const viewport=document.createElement('div')
-    viewport.className='event-scroll'
+    viewport.className='item-scroll'
     rail.replaceWith(viewport)
     viewport.append(rail)
   }
@@ -48,24 +48,24 @@ function timelineFrame(host,{min,max,label,scrollable=false}){
     cursor.style.left=position
   }
   const output=host.querySelector('output')
-  return {rail,range,display,ruler:rail.querySelector('.ruler'),band:rail.querySelector('.event-pins')}
+  return {rail,range,display,ruler:rail.querySelector('.ruler'),band:rail.querySelector('.item-pins')}
 }
 
-// Event order keeps stops with overlapping or approximate dates independently selectable.
-function eventTimeline(host,story,jump){
-  const events=story.events
+// Passage order keeps stops with overlapping or approximate dates independently selectable.
+function passageTimeline(host,collection,jump){
+  const passages=collection.passages
   const {rail,range,ruler,band,display}=timelineFrame(host,{
-    min:0,max:events.length-1,label:'Collection item',scrollable:true
+    min:0,max:passages.length-1,label:'Collection item',scrollable:true
   })
   const viewport=rail.parentElement
-  const hasIntervals=events.some(f=>f.properties.isInterval)
+  const hasIntervals=passages.some(f=>f.properties.isInterval)
   rail.classList.toggle('has-intervals',hasIntervals)
-  rail.style.setProperty('--items',events.length)
-  const indices=new Map(events.map((feature,i)=>[feature,i]))
-  const position=i=>(i+.5)/events.length
-  const dates=events.map(eventDate)
-  applyColor(band,eventColor(story))
-  const pins=events.map((feature,i)=>{
+  rail.style.setProperty('--items',passages.length)
+  const indices=new Map(passages.map((feature,i)=>[feature,i]))
+  const position=i=>(i+.5)/passages.length
+  const dates=passages.map(passageDate)
+  applyColor(band,displayColor(collection))
+  const pins=passages.map((feature,i)=>{
     const pin=document.createElement('button')
     if(feature.properties.isInterval){
       pin.className='interval-pin'
@@ -88,7 +88,7 @@ function eventTimeline(host,story,jump){
   }
   function resize(){
     const width=rail.clientWidth
-    const spacing=width/events.length
+    const spacing=width/passages.length
     rail.style.setProperty('--step',spacing+'px')
     // Measure candidate labels together before changing any positions.
     const ticks=[]
@@ -99,7 +99,7 @@ function eventTimeline(host,story,jump){
       span.textContent=text
       samples.set(text,span)
     }
-    events.forEach(({properties:{start,isInterval}},i)=>{
+    passages.forEach(({properties:{start,isInterval}},i)=>{
       if(!start)return
       const short=start.length===4?start:label(month(start))
       const full=isInterval?dates[i]:short
@@ -128,7 +128,7 @@ function eventTimeline(host,story,jump){
     ruler.replaceChildren(...visible)
     reveal()
   }
-  range.selectEvent=feature=>{
+  range.selectPassage=feature=>{
     const index=indices.get(feature)
     if(index===current)return
     pins[current]?.removeAttribute('aria-current')
@@ -138,33 +138,33 @@ function eventTimeline(host,story,jump){
     pins[index].setAttribute('aria-current','true')
     reveal()
   }
-  range.oninput=()=>range.selectEvent(events[+range.value])
-  range.onchange=()=>jump(events[current].id)
+  range.oninput=()=>range.selectPassage(passages[+range.value])
+  range.onchange=()=>jump(passages[current].id)
   watchWidth(viewport,range,resize)
-  range.selectEvent(events[0])
+  range.selectPassage(passages[0])
   return range
 }
 
-export function timeline(host, stories, selected, open, jump, events, sorter){
+export function timeline(host, collections, selected, open, jump, items, sorter){
   if(selected){
-    if(selected.events.length)return eventTimeline(host,selected,jump)
+    if(selected.passages.length)return passageTimeline(host,selected,jump)
     host.textContent=period(selected)
     return
   }
   function addUndated(container){
-    for(const d of stories.filter(item=>!item.start)){
+    for(const d of collections.filter(item=>!item.start)){
       const button=document.createElement('button')
       button.textContent=d.title+' · Undated'
       button.onclick=()=>open(d)
       container.append(button)
     }
   }
-  const spans = stories.filter(d => d.start).map(d => ({
+  const spans = collections.filter(d => d.start).map(d => ({
     d, from:month(d.start), to:month(d.end === null ? today() : d.end || d.start, true)
   }))
-  const dated=events.filter(e=>Number.isFinite(Date.parse(e.start))).sort((a,b)=>a.start.localeCompare(b.start))
+  const dated=items.filter(e=>Number.isFinite(Date.parse(e.start))).sort((a,b)=>a.start.localeCompare(b.start))
   if (!spans.length&&!dated.length) {
-    host.textContent = stories.length ? 'Collections' : ''
+    host.textContent = collections.length ? 'Collections' : ''
     sorter.mount(host,()=>{
       host.querySelectorAll('button').forEach(b=>b.remove())
       addUndated(host)
@@ -179,18 +179,18 @@ export function timeline(host, stories, selected, open, jump, events, sorter){
   const percent = n => (n-min)*100/length+'%'
   const {rail,range,ruler,band,display}=timelineFrame(host,{min,max,label:'Timeline month'})
   const bands=document.createElement('div')
-  bands.className='bands event-rows'
+  bands.className='bands collection-rows'
   band.after(bands)
   const drawPins=dated.length?datePins(band,dated,open):null
   if(!drawPins)band.remove()
   // Pin positions are fractions of the rail, so they do not change with its width.
-  const positions=new Map(dated.map(event=>{
-    const date=new Date(event.start)
+  const positions=new Map(dated.map(item=>{
+    const date=new Date(item.start)
     const days=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate()
-    return [event,(month(event.start)-min+(date.getUTCDate()-.5)/days)/length]
+    return [item,(month(item.start)-min+(date.getUTCDate()-.5)/days)/length]
   }))
   function scale(width){
-    drawPins?.(event=>positions.get(event))
+    drawPins?.(item=>positions.get(item))
     const ticks=length===12?12:length/12
     const step=Math.max(1,Math.ceil(ticks*36/width))
     rail.style.setProperty('--year',100/ticks+'%')
@@ -206,8 +206,8 @@ export function timeline(host, stories, selected, open, jump, events, sorter){
     bands.replaceChildren()
     for(const {d,from,to} of spans){
       const button=document.createElement('button')
-      button.className='event-bar'
-      applyColor(button,eventColor(d))
+      button.className='collection-bar'
+      applyColor(button,displayColor(d))
       const title=document.createElement('span')
       title.textContent=d.title
       const dates=document.createElement('small')
@@ -225,7 +225,7 @@ export function timeline(host, stories, selected, open, jump, events, sorter){
     addUndated(bands)
   }
   sorter.mount(host.querySelector('.clock'),()=>{
-    const positions=new Map(stories.map((s,i)=>[s,i]))
+    const positions=new Map(collections.map((s,i)=>[s,i]))
     spans.sort((a,b)=>positions.get(a.d)-positions.get(b.d))
     drawRows()
     bands.scrollTop=0

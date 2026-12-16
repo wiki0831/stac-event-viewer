@@ -5,21 +5,21 @@ function dateValue(value){
   return Number.isFinite(time)?time:null
 }
 
-export function timelineSort(stories,updateLinks){
-  const original=stories.slice()
+export function timelineSort(collections,updateLinks){
+  const original=collections.slice()
   const options=new Map([['','Catalog order'],['-start','Start · newest'],['start','Start · oldest'],
     ['end','End · earliest'],['-end','End · latest'],['-duration','Duration · longest'],
     ['duration','Duration · shortest']])
   const today=currentDate()
-  function value(story,field){
-    const interval=story.source.doc.extent?.temporal?.interval?.[0]
+  function value(collection,field){
+    const interval=collection.source.doc.extent?.temporal?.interval?.[0]
     switch(field){
       case 'start':return dateValue(interval?.[0])
-      case 'end':return interval?.[1]===null&&story.start ? Infinity : dateValue(interval?.[1])
+      case 'end':return interval?.[1]===null&&collection.start ? Infinity : dateValue(interval?.[1])
       case 'duration':{
-        const end=story.end===null?today:story.end
-        if(!story.start||!end)return null
-        return (Date.parse(end)-Date.parse(story.start))/86400000
+        const end=collection.end===null?today:collection.end
+        if(!collection.start||!end)return null
+        return (Date.parse(end)-Date.parse(collection.start))/86400000
       }
     }
   }
@@ -31,9 +31,9 @@ export function timelineSort(stories,updateLinks){
     active=next
     keys=active?active.split(',').map(key=>({field:key.replace(/^-/,''),
       direction:key.startsWith('-')?-1:1})):[]
-    stories.splice(0,stories.length,...original)
+    collections.splice(0,collections.length,...original)
     if(!keys.length)return
-    stories.sort((a,b)=>{
+    collections.sort((a,b)=>{
       for(const {field,direction} of keys){
         const x=value(a,field),y=value(b,field)
         if(x==null||y==null){
@@ -63,9 +63,9 @@ export function timelineSort(stories,updateLinks){
     }
     host.append(select)
   }
-  function detail(story){
+  function detail(collection){
     if(keys[0]?.field!=='duration')return ''
-    const days=value(story,'duration')
+    const days=value(collection,'duration')
     return days==null?'':days+(days===1?' day':' days')
   }
   return {apply,mount,detail}
