@@ -75,20 +75,31 @@ function openPopup(lib,lngLat,choices){
   popup=new lib.Popup({offset:12}).setLngLat(lngLat).setDOMContent(links).addTo(map)
 }
 
-async function init(){
+async function loadLibrary(){
   const {default:lib}=await import('maplibre-gl')
   await import('maplibre-gl/dist/maplibre-gl.css')
+  return lib
+}
+
+// The muted OpenStreetMap base shared by the main map and the asset locator.
+const tileSource={
+  type:'raster',tileSize:256,maxzoom:19,
+  tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+  attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+}
+const baseLayers=theme=>[
+  {id:'paper',type:'background',paint:{'background-color':theme.getPropertyValue('--map-background').trim()}},
+  {id:'tiles',type:'raster',source:'tiles',paint:{'raster-saturation':-0.57,'raster-contrast':-0.06}},
+]
+
+async function init(){
+  const lib=await loadLibrary()
   const theme=getComputedStyle(box)
   const routeColor=theme.getPropertyValue('--route-color').trim()
   map=new lib.Map({container:box,trackResize:false,attributionControl:{compact:false},center:[0,18],zoom:1,style:{version:8,sources:{
-    tiles:{
-      type:'raster',tileSize:256,maxzoom:19,
-      tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
-    },
+    tiles:tileSource,
     items:{type:'geojson',data:empty},tracks:{type:'geojson',data:empty}},layers:[
-    {id:'paper',type:'background',paint:{'background-color':theme.getPropertyValue('--map-background').trim()}},
-    {id:'tiles',type:'raster',source:'tiles',paint:{'raster-saturation':-0.57,'raster-contrast':-0.06}},
+    ...baseLayers(theme),
     {id:'line',type:'line',source:'tracks',filter:['==','$type','LineString'],paint:{'line-width':5,'line-color':routeColor}},
     {id:'item-area',source:'items',type:'fill',filter:['==','$type','Polygon'],paint:{'fill-color':['get','color'],'fill-opacity':0.2}},
     {id:'item-line',source:'items',type:'line',filter:['!=','$type','Point'],paint:{'line-width':4,'line-color':['get','color']}},
@@ -283,7 +294,8 @@ export function showPassage(passage,explicit){
   const filter=['==','ref',passage.id]
   const index=passage.geometry?.type==='MultiPoint'?pointIndex(passage.geometry,pointFocus?.coordinates):-1
   map.setFilter('active-item',index>=0?['all',filter,['==','point',index]]:filter)
-  status.textContent=passage.geometry?passage.properties.title:''
+  // The timeline names the passage. The status line is for map messages only.
+  status.textContent=''
   cancelAnimationFrame(pendingFit)
   if(!passage.geometry || (!explicit && !follow.checked))return
   const geometry=pointFocus?{type:'Point',coordinates:pointFocus.coordinates}:passage.geometry

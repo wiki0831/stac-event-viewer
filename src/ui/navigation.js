@@ -1,41 +1,88 @@
 import {displayColor} from './colors.js'
 import {isPlainClick} from './dom.js'
 
+// The app's root path: '/' in development, '/<repo>/' on a GitHub Pages project site.
+const base=import.meta.env.BASE_URL
+const appRoot=new URL(base,location.origin)
 const configured=import.meta.env.VITE_STAC_CATALOG||document.querySelector('meta[name="stac-catalog"]').content
-export const catalogURL=()=>new URL(new URLSearchParams(location.search).get('catalog')||configured,document.baseURI)
-// Earlier versions linked ?story=…&event=… (and before that ?moment=…).
-const legacy=[['story','collection'],['event','item'],['moment','item']]
-const linkParams=['view','collections','items','collection','item','point','photo',...legacy.map(([old])=>old)]
+// Resolve against the app root, not the page, so nested paths find the same catalog.
+export const catalogURL=()=>new URL(new URLSearchParams(location.search).get('catalog')||configured,appRoot)
+
+// Paths follow the STAC API: /collections/{id}/items/{id}, and /assets for a gallery.
+//   /                               all Collections
+//   /assets                         every Collection's assets
+//   /collections/{id}               one Collection
+//   /collections/{id}/items/{id}    a passage, with ?point=n for one point of a MultiPoint
+//   /collections/{id}/assets        one Collection's assets
+// ?catalog, ?sortby and ?photo stay in the query.
+export function currentRoute(){
+  const route={collection:null,item:null,assets:false}
+  if(!location.pathname.startsWith(base))return route
+  let parts
+  try{parts=location.pathname.slice(base.length).split('/').filter(Boolean).map(decodeURIComponent)}
+  catch{return route}
+  let i=0
+  if(parts[i]==='collections'&&parts[i+1]){
+    route.collection=parts[i+1]
+    i+=2
+    if(parts[i]==='items'&&parts[i+1]){
+      route.item=parts[i+1]
+      i+=2
+    }
+  }
+  route.assets=parts[i]==='assets'
+  return route
+}
+
+const routeParams=['view','collections','items','collection','item','point','photo','story','event','moment']
+const idOf=value=>typeof value==='string'?value:value?.id
+
+function pathFor(collection,item,assets){
+  const segments=[]
+  if(collection)segments.push('collections',collection)
+  if(collection&&item)segments.push('items',item)
+  if(assets)segments.push('assets')
+  return base+segments.map(encodeURIComponent).join('/')
+}
+
+// Link to a view. collection and item are objects with an id, or ids.
+export function routeLink({collection,item,point,assets=false,photo}={}){
+  const params=new URLSearchParams(location.search)
+  for(const key of routeParams)params.delete(key)
+  if(Number.isInteger(point))params.set('point',point)
+  if(photo)params.set('photo',photo)
+  return pathFor(idOf(collection),idOf(item),assets)+(params.size?'?'+params:'')
+}
 
 // Link to a Collection, optionally at an Item or passage and one point of a MultiPoint geometry.
-export function collectionLink(collection,item,point){
+export const collectionLink=(collection,item,point)=>routeLink({collection,item,point})
+
+// Rewrite links from earlier versions, which kept the view in the query:
+// ?collection=…&item=…, ?story=…&event=…, ?moment=… and ?view=Asset.
+function upgradeLegacyLink(){
   const params=new URLSearchParams(location.search)
-  for(const key of linkParams)params.delete(key)
-  if(collection)params.set('collection',collection.id)
-  if(item)params.set('item',item.id)
-  if(Number.isInteger(point))params.set('point',point)
-  return location.pathname+(params.size?'?'+params:'')
+  const legacy=['collection','item','story','event','moment','view']
+  if(!legacy.some(key=>params.has(key)))return
+  const route=currentRoute()
+  const collection=params.get('collection')??params.get('story')??route.collection
+  const item=params.get('item')??params.get('event')??params.get('moment')??route.item
+  const assets=['Asset','Gallery'].includes(params.get('view'))||route.assets
+  for(const key of legacy)params.delete(key)
+  // Without an extra browser history entry.
+  history.replaceState(history.state,'',pathFor(collection,item,assets)+(params.size?'?'+params:''))
 }
 
 export function currentCollection(collections){
-  const url=new URL(location.href)
-  const params=url.searchParams
-  // Upgrade old bookmarks without adding an extra browser history entry.
-  if(legacy.some(([old])=>params.has(old))){
-    for(const [old,key] of legacy){
-      if(params.has(old)&&!params.has(key))params.set(key,params.get(old))
-      params.delete(old)
-    }
-    history.replaceState(history.state,'',url)
-  }
-  const id=params.get('collection')
+  const id=currentRoute().collection
   if(!id)return
   // ?collections=<url> picks between Collections whose Markdown shares a legacy key.
+  const params=new URLSearchParams(location.search)
   return collections.find(c=>c.id===id)||
     collections.find(c=>c.markdown?.key===id&&(!params.has('collections')||c.url===params.get('collections')))
 }
 
 export function setupNavigation(render){
+  upgradeLegacyLink()
   const template=document.querySelector('#collection-nav-links')
   for(const nav of document.querySelectorAll('.collection-nav')){
     nav.replaceChildren(template.content.cloneNode(true))
@@ -70,11 +117,7 @@ export function updatePicker(container,collections,current,assets){
   const picker=container.querySelector('select')
   const title=current?.title??'All'
   function destination(collection){
-    const path=collectionLink(collection)
-    if(!assets)return path
-    const url=new URL(path,location.href)
-    url.searchParams.set('view','Asset')
-    return url.pathname+url.search
+    return routeLink({collection,assets})
   }
   container.classList.toggle('all',!current)
   container.style.setProperty('--collection-color',current?displayColor(current):'')

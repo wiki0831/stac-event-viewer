@@ -99,6 +99,19 @@ function collectionColor(doc){
   if(colors.size===1)return colors.values().next().value
 }
 
+// Thumbnail assets (role or key "thumbnail") are not photos of their own. Each one serves
+// the photo whose key it starts with, or the only photo when there is just one of each.
+function withThumbnails(assets){
+  const images=assets.filter(a=>a.kind==='image')
+  const isThumbnail=a=>a.roles?.includes('thumbnail')||a.key==='thumbnail'
+  const thumbnails=images.filter(isThumbnail),photos=images.filter(a=>!isThumbnail(a))
+  return photos.map(photo=>{
+    const thumbnail=thumbnails.find(t=>t.key.startsWith(photo.key))||
+      (photos.length===1&&thumbnails.length===1?thumbnails[0]:null)
+    return thumbnail?{...photo,thumbnail:thumbnail.href}:photo
+  })
+}
+
 export async function loadCatalog(entry){
   const root=await documentAt(resolveHref(String(entry)))
   const collections=[],warnings=[],seen=new Set(),ids=new Set(),requests=new Map()
@@ -125,36 +138,63 @@ export async function loadCatalog(entry){
     }
   }
   await discover(root)
-  // Keep catalog order independent of the order in which bundles finish.
-  const byURL=new Map()
-  await pool(collections,6,async collection=>{
-    for await(const row of children(collection.source,true,warnings,requests)){
-      if(row.doc.type!=='Feature')continue
-      const {doc,url,assets}=row
-      const p=doc.properties||{}
-      collection.items.push({id:String(doc.id),url,assets,title:p.title||doc.id,geometry:doc.geometry,
-        start:p.datetime||p.start_datetime,end:p.datetime||p.end_datetime||p.start_datetime})
-    }
-  })
-  for(const collection of collections)for(const item of collection.items){
-    if(!byURL.has(item.url))byURL.set(item.url,{...item,collections:[]})
-    byURL.get(item.url).collections.push(collection)
-  }
+
   // Index published images from metadata without fetching photos or Markdown.
-  for(const collection of collections){
+  function indexPhotos(collection){
     const images=new Map()
     function add(asset,item){
       if(!images.has(asset.href))images.set(asset.href,{...asset,id:asset.href,caption:asset.description,item})
     }
-    for(const item of collection.items)for(const asset of item.assets){
-      if(asset.kind==='image')add(asset,item)
-    }
-    for(const asset of collection.source.assets)if(asset.kind==='image')add(asset)
+    for(const item of collection.items)for(const asset of withThumbnails(item.assets))add(asset,item)
+    for(const asset of withThumbnails(collection.source.assets))add(asset)
     if(collection.preview)add(collection.preview)
     collection.photos=[...images.values()].sort((a,b)=>
       Number(b.href===collection.preview?.href)-Number(a.href===collection.preview?.href))
   }
-  return {root:root.doc,collections,items:[...byURL.values()],warnings}
+  collections.forEach(indexPhotos)
+
+  // Items load on demand: a Collection page needs only its own Items.
+  const loading=new Map()
+  function loadItems(collection){
+    if(!loading.has(collection))loading.set(collection,(async()=>{
+      const items=[]
+      for await(const row of children(collection.source,true,warnings,requests)){
+        if(row.doc.type!=='Feature')continue
+        const {doc,url,assets}=row
+        const p=doc.properties||{}
+        items.push({id:String(doc.id),url,assets,title:p.title||doc.id,geometry:doc.geometry,
+          start:p.datetime||p.start_datetime,end:p.datetime||p.end_datetime||p.start_datetime})
+      }
+      collection.items=items
+      indexPhotos(collection)
+    })().catch(error=>{
+      loading.delete(collection)
+      throw error
+    }))
+    return loading.get(collection)
+  }
+
+  // The overview needs every Item. Each one lists the Collections it belongs to.
+  // items is filled in place so callers can keep a reference to it.
+  const items=[]
+  let allItems
+  function loadAllItems(){
+    return allItems??=(async()=>{
+      await pool(collections,6,loadItems)
+      // Keep catalog order independent of the order in which bundles finish.
+      const byURL=new Map()
+      for(const collection of collections)for(const item of collection.items){
+        if(!byURL.has(item.url))byURL.set(item.url,{...item,collections:[]})
+        byURL.get(item.url).collections.push(collection)
+      }
+      items.push(...byURL.values())
+      return items
+    })().catch(error=>{
+      allItems=null
+      throw error
+    })
+  }
+  return {root:root.doc,collections,items,warnings,loadItems,loadAllItems}
 }
 
 export async function collectionData(collection){

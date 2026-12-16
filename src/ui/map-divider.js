@@ -67,7 +67,8 @@ export function mapDivider(panel,map,controls,bar){
   }
   bar.onpointerdown=e=>{
     if(e.button!==0||!e.isPrimary)return
-    bar.setPointerCapture(e.pointerId)
+    // Capture fails if the pointer is already gone. The tap still counts.
+    try{bar.setPointerCapture(e.pointerId)}catch{}
     drag={id:e.pointerId,y:e.clientY,height:map.offsetHeight,maximum:maximum(),initial:view.size,moved:false}
   }
   bar.onpointermove=e=>{
@@ -78,7 +79,20 @@ export function mapDivider(panel,map,controls,bar){
     resize(drag.height+delta)
   }
   bar.onpointerup=e=>{
-    if(drag?.id===e.pointerId&&!drag.moved)toggle()
+    if(drag?.id!==e.pointerId)return
+    if(!drag.moved)toggle()
+    swallowNextClick()
+  }
+  // Toggling or dragging moves the bar out from under the finger. Safari sends the tap's
+  // click to whatever is there afterwards, such as a map marker, a timeline pin or the
+  // Collections link, so drop that one click.
+  function swallowNextClick(){
+    const swallow=event=>{
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    window.addEventListener('click',swallow,{capture:true,once:true})
+    setTimeout(()=>window.removeEventListener('click',swallow,{capture:true}),400)
   }
   bar.onlostpointercapture=()=>{
     drag=null

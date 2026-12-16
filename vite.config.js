@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { copyFileSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig, loadEnv } from 'vite'
 function phoneCatalog(mode) {
   const { VITE_STAC_CATALOG } = loadEnv(mode, process.cwd())
@@ -29,7 +30,9 @@ function phoneCatalog(mode) {
 
 export default defineConfig(({ command, mode }) => ({
   ...(command === 'serve' && mode === 'phone' ? phoneCatalog(mode) : {}),
-  base: './',
+  // Views are real paths (/collections/{id}/…), so assets need an absolute base.
+  // For a GitHub Pages project site, build with BASE_PATH=/<repo>/.
+  base: process.env.BASE_PATH || '/',
   publicDir: false,
   plugins: [
     {
@@ -40,6 +43,13 @@ export default defineConfig(({ command, mode }) => ({
           fileName: 'assets/barlow-condensed-LICENSE.txt',
           source: readFileSync('node_modules/@fontsource/barlow-condensed/LICENSE'),
         })
+      },
+    },
+    {
+      // GitHub Pages serves 404.html for any unknown path, so a copy of the app opens deep links.
+      name: 'spa-fallback',
+      writeBundle({ dir }) {
+        copyFileSync(join(dir, 'index.html'), join(dir, '404.html'))
       },
     },
   ],

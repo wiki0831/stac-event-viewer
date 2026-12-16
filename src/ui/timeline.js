@@ -36,14 +36,24 @@ function timelineFrame(host,{min,max,label,scrollable=false}){
   range.min=min
   range.max=max
   range.setAttribute('aria-label',label)
+  // Inside a collection, name the selected passage next to its date.
+  const heading=scrollable?document.createElement('strong'):null
+  if(heading){
+    heading.className='passage-title'
+    host.querySelector('.clock').append(heading)
+  }
   if(scrollable){
     const viewport=document.createElement('div')
     viewport.className='item-scroll'
     rail.replaceWith(viewport)
     viewport.append(rail)
   }
-  function display(date,description,position){
+  function display(date,description,position,title){
     output.textContent=date
+    if(heading){
+      heading.textContent=title
+      heading.title=title
+    }
     range.setAttribute('aria-valuetext',description)
     cursor.style.left=position
   }
@@ -134,7 +144,7 @@ function passageTimeline(host,collection,jump){
     pins[current]?.removeAttribute('aria-current')
     current=index
     range.value=index
-    display(dates[index],pins[index].title,position(index)*100+'%')
+    display(dates[index],pins[index].title,position(index)*100+'%',feature.properties.title)
     pins[index].setAttribute('aria-current','true')
     reveal()
   }

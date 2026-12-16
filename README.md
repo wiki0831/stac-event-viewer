@@ -36,7 +36,17 @@ Anyone who can reach the dev server can access the entire proxied server. Use a 
 - **Previous** and **Next** follow the selected sort order. **Collections** returns to the Collection list.
 - The **Asset** tab shows supported images across Collections, listing shared images once. Use the header picker to filter by Collection or select **All** to see the full gallery. The tab is disabled when there are no images. The viewer does not render GeoTIFF rasters.
 
-Links use `?catalog=…&collection=collection-id&item=item-id`. Both IDs are optional. Clicking a MultiPoint marker adds a zero-based coordinate index such as `&point=1` for the second point. The viewer centers on that coordinate and opens its matching passage when available. For an annotated feature, use `&item=item-id%23feature-id`, where `%23` encodes the separator. Links from earlier versions that use `story`, `event` or `moment` are rewritten to these names when opened.
+Views are paths that follow the STAC API layout:
+
+| Path | View |
+|---|---|
+| `/` | All Collections |
+| `/assets` | Assets from every Collection |
+| `/collections/{collection-id}` | One Collection |
+| `/collections/{collection-id}/items/{item-id}` | A passage in that Collection |
+| `/collections/{collection-id}/assets` | That Collection's assets |
+
+Clicking a MultiPoint marker adds a zero-based coordinate index such as `?point=1` for the second point. The viewer centers on that coordinate and opens its matching passage when available. For an annotated feature, use `/items/item-id%23feature-id`, where `%23` encodes the separator. `?catalog=`, `?sortby=` and `?photo=` stay in the query. Query links from earlier versions (`?collection=`, `?story=`, `?event=`, `?moment=`, `?view=Asset`) are rewritten to paths when opened.
 
 ## Sort Collections
 
@@ -68,6 +78,11 @@ Items without a passage appear at the end of the Collection. Explicit route asse
 
 ## Build and test
 
-Run `npm run check` to build and test with locally installed Google Chrome. The tests use synthetic catalogs. Deploy the contents of `dist/` to a static host.
+Run `npm run check` to build and test with locally installed Google Chrome. The tests use synthetic catalogs.
+
+Deploy the contents of `dist/` to a static host. Every view path must serve the app:
+
+- **GitHub Pages**: works as built, because the build copies `index.html` to `404.html`, which Pages serves for unknown paths. For a project site at `https://<user>.github.io/<repo>/`, build with `BASE_PATH=/<repo>/ npm run build`.
+- **Other hosts**: rewrite all paths to `index.html`. Set `BASE_PATH` if the site is not at the domain root.
 
 Run `node scripts/performance.js` for a local Chrome benchmark of the timeline and reader. It measures 500 items and 100 scroll steps at desktop and phone widths without loading map tiles or external data. Compare repeated runs on the same machine.

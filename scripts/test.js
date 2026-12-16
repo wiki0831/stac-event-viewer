@@ -94,6 +94,9 @@ try{
   page.on('pageerror',e=>errors.push(e.message))
   await page.route('https://tile.openstreetmap.org/**',r=>r.abort())
   const base=server.resolvedUrls.local[0]+'?catalog=https://example.org/'
+  // A view path such as collections/north/items/one, opened with a catalog from example.org.
+  const at=(path,catalog,query='')=>server.resolvedUrls.local[0]+path+'?catalog=https://example.org/'+catalog+query
+  const path=()=>new URL(page.url()).pathname
   const collectionDoc=(id,title)=>({
     id,title,type:'Collection',
     links:[{rel:'self',href:id+'/collection.json'}],
@@ -119,7 +122,7 @@ try{
       type:'Feature',id:'one',links:[{rel:'self',href:'one.json'}],
       properties:{datetime:'2020-01-02T00:00:00Z',title:'First day'},
       geometry:{type:'Point',coordinates:[11,22]},
-      assets:{cover:{href:'cover.png'},stops:{href:'stops.geojson'},route:{href:'route.geojson',roles:['track']}}
+      assets:{cover:{href:'cover.png'},thumb:{href:'cover-thumb.png',roles:['thumbnail']},stops:{href:'stops.geojson'},route:{href:'route.geojson',roles:['track']}}
     }]},
     '/north/stops.geojson':{type:'FeatureCollection',features:[{type:'Feature',id:'stop',properties:{title:'A stop',
         start_datetime:'2020-02-02T00:00:00Z',end_datetime:'2020-02-06T00:00:00Z'},
@@ -141,7 +144,7 @@ try{
     requests.push(path)
     const doc=docs[path]
     const headers={'access-control-allow-origin':'*'}
-    if(path==='/north/cover.png')return route.fulfill({headers,contentType:'image/png',
+    if(/^\/north\/cover(-thumb)?\.png$/.test(path))return route.fulfill({headers,contentType:'image/png',
       body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aX8AAAAASUVORK5CYII=','base64')})
     return route.fulfill({headers,status:doc?200:404,...(typeof doc==='string'?{body:doc}:{json:doc||{}})})
   })
@@ -212,8 +215,7 @@ try{
   const dateBox=await page.locator('.clock output').boundingBox()
   const rulerBox=await page.locator('.ruler').boundingBox()
   assert.equal(rulerBox.x-dateBox.x-dateBox.width,16)
-  assert.equal(new URL(page.url()).searchParams.get('collection'),'north')
-  assert.equal(new URL(page.url()).searchParams.get('item'),'one')
+  assert.equal(path(),'/collections/north/items/one')
   assert.equal(await page.locator('.collection-picker').evaluate(el=>el.style.getPropertyValue('--collection-color')),'#3465ab')
   await checkCollectionNav()
   assert.equal(requests.filter(p=>p==='/north/items.geojson').length,1)
@@ -243,10 +245,18 @@ try{
   assert.equal(await page.locator('#viewer-tab').innerText(),'Collections')
   assert.equal(await page.locator('#gallery h2, #count').count(),0)
   assert.equal(await page.locator('#photos .print').count(),1)
-  await page.locator('.print button').click()
+  // The tile shows the Item's thumbnail. View shows the full asset.
+  assert.match(await page.locator('.print img').getAttribute('src'),/cover-thumb\.png$/)
+  await page.locator('.print-actions button').click()
   await page.waitForSelector('dialog[open]')
+  assert.match(await page.locator('.asset-view>img').getAttribute('src'),/\/cover\.png$/)
+  // A located asset shows its Item on a small map beside the preview.
+  await page.locator('.asset-mini svg').waitFor()
+  assert.equal(await page.locator('.asset-location').textContent(),'Jan 2, 2020 · First day')
+  await page.locator('.asset-mini button').click()
+  assert.equal(await page.locator('.asset-mini button').getAttribute('aria-pressed'),'true')
   await page.keyboard.press('Escape')
-  await page.locator('.print a').click()
+  await page.locator('.print-actions a').click()
   await page.waitForSelector('article')
   assert(await pickerSelect.isEnabled())
   assert.equal(requests.filter(p=>p.endsWith('story.md')).length,1)
@@ -261,14 +271,14 @@ try{
   await page.locator('#collection-footer [rel=prev]').click()
   await page.waitForSelector('[data-passage]')
   assert(await assetTab.isEnabled())
-  assert.match(await assetTab.getAttribute('href'),/view=Asset/)
+  assert.match(await assetTab.getAttribute('href'),/^\/collections\/[^/]+\/assets\?/)
   await page.click('#viewer-tab')
   assert.equal(await activeControl().getAttribute('id'),'viewer-tab')
   await page.waitForSelector('.collection-bar')
   assert.equal(await page.locator('#viewer-tab').innerText(),'Collections')
   await page.locator('.item-pins button').last().click()
   await page.waitForSelector('[data-passage="three"][aria-current]')
-  assert.equal(new URL(page.url()).searchParams.get('item'),'three')
+  assert.equal(path(),'/collections/south/items/three')
   await page.locator('#collection-footer [data-archive]').click()
   await page.waitForSelector('.collection-bar')
   await page.setViewportSize({width:390,height:840})
@@ -279,7 +289,10 @@ try{
   const mobileLayout=await timelineLayout()
   await page.locator('.collection-bar').first().click()
   await page.waitForSelector('article')
-  assert.deepEqual(await timelineLayout(),mobileLayout)
+  // On phones the passage title takes the Timeline label's place, keeping one row.
+  assert.deepEqual((await timelineLayout()).slice(1),mobileLayout.slice(1))
+  assert(await page.locator('.clock>span').isHidden())
+  assert.equal(await page.locator('.passage-title').innerText(),'First day')
   // A collection opens on both locations. Scrolling starts following the first stop.
   const waitForCenter=lng=>page.waitForFunction(expected=>
     !window.viewer.map.isMoving()&&Math.abs(window.viewer.map.getCenter().lng-expected)<0.001,lng)
@@ -313,12 +326,27 @@ try{
   await divider.click()
   assert.equal(await mapHeight(),customHeight)
   assert(await page.locator('#map').isVisible())
+  // Safari can send a tap's click to whatever slid under the finger once the map toggles.
+  // That click must not follow the Collections link.
+  const beforeTap=page.url()
+  await page.evaluate(()=>{
+    const bar=document.querySelector('#map-divider')
+    const init={pointerId:7,isPrimary:true,button:0,bubbles:true}
+    bar.dispatchEvent(new PointerEvent('pointerdown',init))
+    bar.dispatchEvent(new PointerEvent('pointerup',init))
+    document.querySelector('#panel-nav [data-archive]').click()
+  })
+  assert.equal(page.url(),beforeTap)
+  // The simulated tap collapsed the map. Expand it again.
+  await divider.click()
+  assert.equal(await mapHeight(),customHeight)
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.equal(requests.filter(p=>p==='/north/story.md').length,1)
   await page.reload()
   await page.waitForSelector('article')
   assert.equal(await mapHeight(),customHeight)
-  assert.equal(await page.locator('.collection-picker select').inputValue(),'/'+new URL(page.url()).search)
+  const here=new URL(page.url())
+  assert.equal(await page.locator('.collection-picker select').inputValue(),here.pathname.replace(/\/items\/[^/]+$/,'')+here.search)
   await checkCollectionNav()
   assert.equal(new URL(page.url()).searchParams.get('sortby'),'start')
   docs['/collections.json'].links=[{rel:'http://www.opengis.net/def/rel/ogc/1.0/sortables',href:'sortables.json'}]
@@ -328,19 +356,20 @@ try{
   assert.equal(await topTitle(),'Northbound')
   assert.equal(await sort.locator('option:checked').innerText(),'Catalog order')
   assert.equal(await sort.locator('option[value="custom.year"]').count(),0)
-  await page.goto(base+'catalog.json&collection=north&item=one%23stop')
+  await page.goto(at('collections/north/items/one%23stop','catalog.json'))
   await page.waitForSelector('[data-passage="one#stop"][aria-current]')
-  // Upgrade links from earlier versions in place.
-  await page.goto(base+'catalog.json&story=north&moment=stop')
-  await page.waitForSelector('[data-passage="one#stop"][aria-current]')
-  const upgraded=new URL(page.url()).searchParams
-  assert.equal(upgraded.get('collection'),'north')
-  assert.equal(upgraded.get('item'),'stop')
-  assert(!['story','event','moment'].some(key=>upgraded.has(key)))
+  // Upgrade query links from earlier versions to paths in place.
+  for(const query of ['&story=north&moment=stop','&collection=north&item=stop']){
+    await page.goto(base+'catalog.json'+query)
+    await page.waitForSelector('[data-passage="one#stop"][aria-current]')
+    assert.equal(path(),'/collections/north/items/stop')
+    const upgraded=new URL(page.url()).searchParams
+    assert(!['story','event','moment','collection','item'].some(key=>upgraded.has(key)))
+  }
   // Include non-cover images and show both destinations for shared assets.
   const shared=docs['/south/items.geojson'].features.at(-1)
   shared.assets={cover:{href:'../north/cover.png'},extra:{href:'extra.png'}}
-  await page.goto(base+'catalog.json&view=Asset')
+  await page.goto(at('assets','catalog.json'))
   await page.waitForSelector('#photos .print')
   const mapRequests=()=>page.evaluate(()=>performance.getEntriesByType('resource')
     .filter(entry=>entry.name.includes('maplibre-gl')).length)
@@ -364,11 +393,11 @@ try{
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   await pickerSelect.selectOption({label:'All'})
   await page.locator('#photos .print').nth(1).waitFor()
-  assert.equal(new URL(page.url()).searchParams.has('collection'),false)
+  assert.equal(path(),'/assets')
   assert.equal(await page.locator('.collection-picker strong').innerText(),'All')
   await pickerSelect.selectOption({label:'Northbound'})
   await page.waitForFunction(()=>document.querySelectorAll('#photos .print').length===1)
-  assert.equal(new URL(page.url()).searchParams.get('view'),'Asset')
+  assert.equal(path(),'/collections/north/assets')
   assert.equal(await activeControl().getAttribute('id'),'gallery-tab')
   await page.goBack()
   await page.locator('#photos .print').nth(1).waitFor()
@@ -402,7 +431,7 @@ try{
   assert.equal(await page.locator('article strong').innerText(),'rainfall')
   assert.equal(await page.locator('article a').getAttribute('href'),'https://example.org/rain/notes.html')
   assert.match(await page.locator('article').innerText(),/Station A/i)
-  await page.goto(base+'rain/collection.json&collection=missing')
+  await page.goto(at('collections/missing','rain/collection.json'))
   await page.waitForSelector('.collection-bar')
   assert(await page.locator('#map').isHidden())
   await divider.click()
@@ -439,7 +468,7 @@ try{
   docs['/rain/stops.geojson']={type:'FeatureCollection',features:pair.map((coordinates,id)=>({
     type:'Feature',id:String(id),properties:{},geometry:{type:'Point',coordinates}
   }))}
-  await page.goto(base+'rain/collection.json&collection=rain&item=gauge&point=1')
+  await page.goto(at('collections/rain/items/gauge','rain/collection.json','&point=1'))
   await page.waitForSelector('[data-passage="gauge#1"][aria-current]')
   docs['/catalog.json'].links=[{rel:'data',href:'collections.json'}]
   docs['/collections.json'].collections=Array.from({length:50},(_,i)=>collectionDoc('s'+i,'Story '+i))

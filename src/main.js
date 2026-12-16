@@ -9,7 +9,7 @@ import {timelineSort} from './ui/timeline-sort.js'
 import {timeline} from './ui/timeline.js'
 import {setupGallery} from './ui/gallery.js'
 import {renderCollection} from './ui/collection-view.js'
-import {catalogURL,setupNavigation,currentCollection,collectionLink,updateNavigation} from './ui/navigation.js'
+import {catalogURL,setupNavigation,currentCollection,currentRoute,collectionLink,updateNavigation} from './ui/navigation.js'
 import * as mapView from './ui/map-view.js'
 
 // scripts/test.js imports the live map binding.
@@ -18,7 +18,7 @@ export {map} from './ui/map-view.js'
 const panel=$('#panel'),results=$('#results'),header=$('header'),warnings=$('#warnings'),detail=$('#detail')
 const timelineHost=$('#timeline'),collectionTitle=$('#collection-title'),readerView=$('main')
 // Catalog state.
-let collections=[],items=[],problem='',gallery,sorter,visit
+let catalog,collections=[],items=[],gallery,sorter,visit
 const cache=new Map()
 // View state. version invalidates a render that a newer one has replaced.
 let selected,reading,dial,version=0,requestId=0,archiveScroll=0,lastScroll=0
@@ -39,7 +39,7 @@ function showCatalog(collection){
 
 async function load(){
   results.textContent='Loading collections…'
-  const catalog=await loadCatalog(catalogURL())
+  catalog=await loadCatalog(catalogURL())
   collections=catalog.collections
   items=catalog.items
   sorter=timelineSort(collections,()=>{
@@ -47,7 +47,6 @@ async function load(){
     updateNavigation(collections,selected)
   })
   showCatalog(catalog.root)
-  if(catalog.warnings.length)problem='Some catalog resources could not be loaded.'
   gallery=setupGallery(collections,(path,jump)=>visit(path,jump))
   mapView.setupMap({items,visit:href=>visit(href),jump:id=>reading?.jump(id)})
 }
@@ -95,9 +94,9 @@ function updatePanel(){
 }
 window.addEventListener('scroll',updatePanel,{passive:true})
 
-// Resolve ?item=…&point=… to a passage, focusing one point of a MultiPoint Item.
+// Resolve /items/{id}?point=n to a passage, focusing one point of a MultiPoint Item.
 function linkedPassage(d,params){
-  const itemId=params.get('item')
+  const itemId=currentRoute().item
   const passageId=d.passageIds.get(itemId)
   const index=params.get('point')
   if(!passageId||!/^\d+$/.test(index ?? ''))return passageId
@@ -111,12 +110,14 @@ function linkedPassage(d,params){
   return id
 }
 
+const problem=()=>catalog.warnings.length?'Some catalog resources could not be loaded.':''
+
 async function loadSelected(request){
   const collection=currentCollection(collections)
   if(!collection)return
   if(!cache.has(collection)){
     warnings.textContent='Loading collection…'
-    cache.set(collection,loadCollection(collection).catch(error=>{
+    cache.set(collection,catalog.loadItems(collection).then(()=>loadCollection(collection)).catch(error=>{
       cache.delete(collection)
       throw error
     }))
@@ -137,9 +138,15 @@ async function render(jump=false){
   mapView.closePopup()
   const request=++requestId
   sorter.apply(new URLSearchParams(location.search).get('sortby'))
-  warnings.textContent=problem
+  warnings.textContent=problem()
   const d=await loadSelected(request)
   if(request!==requestId)return
+  // The overview and the all-Collections gallery show every Item, so load them only here.
+  if(!d){
+    try{await catalog.loadAllItems()}catch(error){console.error(error)}
+    if(request!==requestId)return
+    warnings.textContent=problem()
+  }
   document.title=d?d.title+' · '+collectionTitle.textContent:collectionTitle.textContent
   updateNavigation(collections,d)
   if(gallery.sync(d,jump!==true&&d===selected&&version>0))return

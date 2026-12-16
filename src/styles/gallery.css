@@ -12,38 +12,66 @@
 #gallery{padding-top:12px}
 #photos{padding-bottom:64px}
 .strip{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;--height:clamp(170px,19vw,230px);--limit:410px}
-.print{--ratio:1;position:relative;flex:var(--ratio) 1 calc(var(--height) * var(--ratio));min-width:0;max-width:min(100%,calc(var(--limit) * var(--ratio)));aspect-ratio:var(--ratio);background:#dfd5be}
+.print{--ratio:1;position:relative;container-type:inline-size;flex:var(--ratio) 1 calc(var(--height) * var(--ratio));min-width:0;max-width:min(100%,calc(var(--limit) * var(--ratio)));aspect-ratio:var(--ratio);background:#dfd5be}
 .print>:first-child{display:block;position:absolute;inset:0;width:100%;height:100%;padding:0;border:0}
 .print img{display:block;width:100%;height:100%;object-fit:contain}
+.print img:not([src]){visibility:hidden}
 .print .preview-unavailable{display:grid;place-items:center;width:100%;height:100%;padding:8px;text-align:center;overflow-wrap:anywhere}
-.print a+button{position:absolute;bottom:0;right:0;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:linear-gradient(135deg,transparent,#10130ebd);color:white}
-.print button svg{filter:drop-shadow(0 1px 2px #000)}
-.print a+button:hover{background:var(--orange)}
+.print-view{cursor:zoom-in;background:none}
+/* Two equal buttons along the bottom edge: Read and Enlarge. */
+.print-actions{position:absolute;inset:auto 0 0;display:grid;grid-template-columns:1fr 1fr;background:linear-gradient(transparent,#10130ed9 45%)}
+.print-actions>*{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:14px 6px 6px;border:0;background:none;color:white;font:600 13px var(--type);text-decoration:none}
+.print-actions>*+*{box-shadow:inset 1px 0 #ffffff40}
+.print-actions svg{flex:none;width:18px;height:18px;filter:drop-shadow(0 1px 2px #000)}
+.print-actions>:hover{background:var(--orange)}
+/* Narrow tiles keep the icons and drop the words. */
+@container (max-width:170px){.print-actions span{display:none}}
 .print :focus-visible{outline:3px solid var(--highlight);outline-offset:-3px}
 @media(hover:hover) and (pointer:fine){
- .print a+button{opacity:0}
- .print:hover button,.print:focus-within button{opacity:1}
- .print a:hover::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 3px var(--ink)}
+ .print-actions{opacity:0;transition:opacity .15s}
+ .print:hover .print-actions,.print:focus-within .print-actions{opacity:1}
+ .print-view:hover::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 3px var(--ink)}
 }
-#photo-collections a{display:block;color:var(--orange);text-decoration:underline;margin-bottom:12px}
 #gallery dialog nav{margin-top:12px}
 
 #gallery dialog{width:min(1040px,96vw);background:var(--paper);color:var(--ink);border:0;overscroll-behavior:contain}
 #gallery dialog::backdrop{background:#12140fdf}
-#gallery dialog :is(img,.preview-unavailable){width:100%;height:61dvh;background:#20241e}
-#gallery dialog img{display:block;object-fit:contain}
+/* The asset fills the preview. A located asset gets a small square map in the corner. */
+.asset-view{position:relative}
+#gallery dialog .asset-mini{
+  position:absolute;right:12px;bottom:12px;width:128px;aspect-ratio:1;overflow:hidden;
+  border:2px solid var(--cream);border-radius:2px;box-shadow:0 4px 14px #000a
+}
+#gallery dialog .asset-mini button{position:relative;display:block;width:100%;height:100%;padding:0;border:0;border-radius:0;background:#dfd5be;overflow:hidden;cursor:zoom-in}
+#gallery dialog .asset-mini button[aria-pressed=true]{cursor:zoom-out}
+#gallery dialog .asset-mini:hover{border-color:var(--highlight)}
+.mini-credit{position:absolute;right:0;bottom:0;padding:1px 4px;background:#fff6dee6;color:#333;font:9px/1.3 system-ui,sans-serif}
+/* Muted like the main map. */
+.mini-tiles{position:absolute;inset:0;filter:saturate(.43) contrast(.94)}
+.mini-tiles img{position:absolute;left:0;top:0;width:256px;height:256px;max-width:none}
+.asset-mini svg{pointer-events:none;position:absolute;inset:0;width:100%;height:100%}
+#gallery dialog .asset-view>:is(img,.preview-unavailable){width:100%;height:61dvh;background:#20241e}
+#gallery dialog .asset-view>img{display:block;object-fit:contain}
 #gallery dialog .preview-unavailable{display:grid;place-items:center;color:var(--cream)}
-#gallery dialog.unavailable img,#gallery dialog:not(.unavailable) .preview-unavailable{display:none}
-#gallery dialog p{font:18px/1.35 Georgia}
+#gallery dialog.unavailable .asset-view>img,#gallery dialog:not(.unavailable) .preview-unavailable{display:none}
+/* The caption mirrors a reader passage: label, heading, then where to read it. */
+.asset-caption{max-width:var(--article-width);margin:18px 0 6px}
+#gallery dialog .asset-location{margin:0 0 6px;color:#625840;font:bold 13px/1.5 var(--type);letter-spacing:1px;text-transform:uppercase}
+#gallery dialog .asset-title{margin:0 0 12px;font:italic bold clamp(21px,2.4vw,27px)/1.2 Georgia;letter-spacing:-.5px;overflow-wrap:anywhere}
+#photo-collections{display:flex;flex-wrap:wrap;gap:6px 20px}
+#photo-collections a{color:var(--orange);font:bold 14px/1.5 var(--type)}
+#photo-collections a::after{content:" →"}
+#photo-collections a:hover{text-decoration:underline}
 #gallery dialog nav{justify-content:space-between}
 #gallery dialog button{font-size:14px;padding:9px}
 #gallery dialog form button{margin:0 0 10px auto}
-body:has(dialog[open]){overflow:hidden}
+html.viewing-asset{overflow:hidden}
 @media(max-width:740px){
  #gallery{width:94%}
  .strip{gap:4px;--height:32vw;--limit:71vw}
  .strip .print:only-child{--limit:90vw}
  .print{min-width:25%}
  #gallery dialog nav{font-size:12px;gap:4px}
+ #gallery dialog .asset-mini{width:96px;right:8px;bottom:8px}
  #gallery dialog button{font-size:12px;padding:8px 4px}
 }
