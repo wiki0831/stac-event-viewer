@@ -96,8 +96,9 @@ export function setupGallery(stories,render){
   }
   function updateLinks(){
     const url=new URL(location.href)
-    for(const link of document.querySelectorAll('[data-archive]'))link.href=storyLink()
-    collectionsTab.href=storyLink()
+    const overview=storyLink()
+    for(const link of document.querySelectorAll('[data-archive]'))link.href=overview
+    collectionsTab.href=overview
     url.searchParams.set('view','Asset')
     if(galleryTab.hasAttribute('aria-disabled'))galleryTab.removeAttribute('href')
     else galleryTab.href=url
@@ -129,8 +130,13 @@ export function setupGallery(stories,render){
       scrollTo(0,galleryY)
       return true
     }
+    if(wasGallery){
+      grid.replaceChildren()
+      photos=[]
+      dialogImage.removeAttribute('src')
+      $('#photo-stories').replaceChildren()
+    }
     if(wasGallery && sameReader){
-      window.dispatchEvent(new Event('resize'))
       scrollTo(0,readerY)
       return true
     }

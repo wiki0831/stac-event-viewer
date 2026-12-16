@@ -27,7 +27,7 @@ const mapBox=$('#map')
 let deferredFit
 function resizeMap(){
  if(!map||!mapBox.offsetHeight)return
- map.resize().redraw()
+ map.resize()
  if(deferredFit){
    fit(deferredFit)
    deferredFit=null
@@ -66,7 +66,6 @@ async function load(){
  if(catalog.warnings.length)problem='Some catalog resources could not be loaded.'
  gallery=setupGallery(stories,render)
 }
-const routes=d=>d.blocks.filter(b=>b.kind==='route')
 function locations(d){
  const mapped=d.events.filter(f=>f.geometry)
  return mapped.length?mapped:d.geometry?[d]:[]
@@ -77,6 +76,8 @@ const empty={type:'FeatureCollection',features:[]}
 async function init(){
  const {default:lib}=await import('maplibre-gl')
  await import('maplibre-gl/dist/maplibre-gl.css')
+ const theme=getComputedStyle(mapBox)
+ const routeColor=theme.getPropertyValue('--route-color').trim()
  map=new lib.Map({container:'map',trackResize:false,attributionControl:{compact:false},center:[0,18],zoom:1,style:{version:8,sources:{
  tiles:{
    type:'raster',tileSize:256,maxzoom:19,
@@ -84,16 +85,16 @@ async function init(){
    attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
  },
  events:{type:'geojson',data:empty},tracks:{type:'geojson',data:empty}},layers:[
- {id:'paper',type:'background',paint:{'background-color':'#e6e4dc'}},
+ {id:'paper',type:'background',paint:{'background-color':theme.getPropertyValue('--map-background').trim()}},
  {id:'tiles',type:'raster',source:'tiles',paint:{'raster-saturation':-0.57,'raster-contrast':-0.06}},
- {id:'line',type:'line',source:'tracks',filter:['==','$type','LineString'],paint:{'line-width':5,'line-color':'#dc542c'}},
+ {id:'line',type:'line',source:'tracks',filter:['==','$type','LineString'],paint:{'line-width':5,'line-color':routeColor}},
  {id:'event-area',source:'events',type:'fill',filter:['==','$type','Polygon'],paint:{'fill-color':['get','color'],'fill-opacity':0.2}},
  {id:'event-line',source:'events',type:'line',filter:['!=','$type','Point'],paint:{'line-width':4,'line-color':['get','color']}},
  {id:'event-point',source:'events',type:'circle',filter:['==','$type','Point'],paint:{
    'circle-color':['get','color'],
    'circle-stroke-color':['get','outline'],'circle-stroke-width':3,
    'circle-radius':9}},
- {id:'points',type:'circle',source:'tracks',filter:['==','$type','Point'],paint:{'circle-radius':7,'circle-color':'#dc542c'}},
+ {id:'points',type:'circle',source:'tracks',filter:['==','$type','Point'],paint:{'circle-radius':7,'circle-color':routeColor}},
  // The fill is the center dot. The stroke supplies the event color.
  {id:'active-event',source:'events',type:'circle',filter:['==','event',''],paint:{
    'circle-radius':5,'circle-color':['get','outline'],
@@ -101,11 +102,6 @@ async function init(){
  ]}})
  Marker=lib.Marker
  map.addControl(new lib.NavigationControl({showCompass:false}))
- map.on('idle',()=>{
-   $('#map').dataset.zoom=String(map.getZoom())
-   $('#map').dataset.visibleEvents=String(map.queryRenderedFeatures({layers:['event-point','event-line','event-area']}).length)
- })
- map.on('movestart',()=>delete $('#map').dataset.visibleEvents)
  map.on('click',e=>{
    const hits=map.queryRenderedFeatures(e.point,{layers:['event-point','event-line','event-area']})
    // Overlapping circles can return several points from the same Item.
@@ -189,12 +185,12 @@ function fit(data){
    return
  }
  const box=bounds(data)
- const inset=Math.min(58,Math.floor($('#map').clientHeight*.34))
+ const inset=Math.min(58,Math.floor(mapBox.clientHeight*.34))
  const padding=selected?{top:inset,bottom:32,left:32,right:32}:{top:20,bottom:38,left:24,right:24}
  if(data.type==='MultiPoint'){
    // Leave a clear area between the location controls and the zoom buttons.
    const controls=$('#controls')
-   if(controls.clientWidth<$('#map').clientWidth/2){
+   if(controls.clientWidth<mapBox.clientWidth/2){
      padding.left=controls.offsetLeft+controls.offsetWidth+20
      padding.right=60
      padding.top=27
@@ -265,10 +261,18 @@ function validRoute(data){
  default:return false
  }
 }
+async function loadRoute({asset,url}){
+ const xml=asset.kind==='gpx'
+ const body=asset.data??await read(url,!xml)
+ const data=xml?gpx(new DOMParser().parseFromString(body,'application/xml')):body
+ if(!validRoute(data))throw Error('Invalid route')
+ return data
+}
+
 function renderStory(d,token,extent){
  const article=document.createElement('article')
+ const eventsById=new Map(d.events.map(event=>[event.id,event]))
  let words=0
- results.replaceChildren(article)
  for(const {kind,asset,key,chunk} of d.blocks){
  if(kind==='markdown'){
  const part=document.createElement('div')
@@ -286,7 +290,7 @@ function renderStory(d,token,extent){
  continue
  }
  if(kind==='event'){
-   const feature=d.events?.find(f=>f.id===key)
+   const feature=eventsById.get(key)
    if(feature){
      const tag=document.createElement('div')
      tag.dataset.event=key
@@ -308,10 +312,9 @@ function renderStory(d,token,extent){
  img.alt=asset.alt??asset.title??asset.key??'';img.loading='lazy';img.src=url
  el.append(img)
  }else{
- el.textContent=asset.title||'Show route'
  const button=document.createElement('button')
- button.textContent='↗ '+el.textContent
- el.replaceChildren(button)
+ button.textContent='↗ '+(asset.title||'Show route')
+ el.append(button)
  button.onclick=()=>focusRoute(button,true)
  button.route={url,asset}
  }
@@ -322,6 +325,8 @@ function renderStory(d,token,extent){
      const marker=heading.parentElement.previousElementSibling
      marker.textContent=marker.dataset.date
    }
+ }
+ if(d.markdown){
    const headings=[...article.querySelectorAll('h2')]
    const hasChapters=headings.length>=2
    const index=document.createElement(hasChapters?'details':'div')
@@ -350,9 +355,10 @@ function renderStory(d,token,extent){
      })
      index.append(list)
    }else index.append(time)
-   if(d.markdown)article.prepend(index)
+   article.prepend(index)
  }
- reading=reader(article,d.events,showEvent,()=>{
+ results.replaceChildren(article)
+ reading=reader(article,eventsById,showEvent,()=>{
    latest=null
    cancelAnimationFrame(pendingFit)
    pointFocus=null
@@ -366,22 +372,29 @@ function renderStory(d,token,extent){
  article.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.replaceWith('Image unavailable')},true)
  let latest
  async function focusRoute(btn,manual=false){
- if(!manual&&(atCollectionTitle()||!$('#follow').checked))return
- latest=btn
- const {url,asset}=btn.route
- try{
- await ready
- const xml=asset.kind==='gpx'
- const body=asset.data??await read(url,!xml)
- const data=xml?gpx(new DOMParser().parseFromString(body,'application/xml')):body
- if(!validRoute(data))throw Error()
- if(token===version&&latest===btn&&(manual||$('#follow').checked)){
- draw(data,manual||!pointFocus);$('#status').textContent=asset.title||'Route selected'
+   if(!manual&&(atCollectionTitle()||!$('#follow').checked))return
+   latest=btn
+   try{
+     await ready
+     // Share an in-flight load with clicks and subsequent visits to this passage.
+     btn.route.pending??=loadRoute(btn.route)
+     const data=await btn.route.pending
+     if(token!==version||latest!==btn||(!manual&&!$('#follow').checked))return
+     draw(data,manual||!pointFocus)
+     $('#status').textContent=btn.route.asset.title||'Route selected'
+   }catch(e){
+     btn.route.pending=null
+     console.error(e)
+     btn.textContent='Route unavailable'
+   }
  }
- }catch(e){console.error(e);btn.textContent='Route unavailable'}
+ const routeButtons=article.querySelectorAll('figure button')
+ if(routeButtons.length){
+   observer=new IntersectionObserver(entries=>{
+     for(const entry of entries)if(entry.isIntersecting)focusRoute(entry.target)
+   },{rootMargin:'-30% 0px -10%'})
+   routeButtons.forEach(button=>observer.observe(button))
  }
- observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)focusRoute(e.target)}),{rootMargin:'-30% 0px -10%'})
- article.querySelectorAll('figure button').forEach(b=>observer.observe(b))
 }
 function showTimeline(){
  dial=timeline($('#timeline'),stories,selected,(story,event)=>visit(storyLink(story,event)),id=>reading?.jump(id),events,sorter)
@@ -389,10 +402,10 @@ function showTimeline(){
 }
 let lastScroll=0
 function updatePanel(){
- if($('main').hidden)return
+ if(!selected||$('main').hidden)return
  // Clamp Safari's rubber-band scrolling and ignore small direction changes.
  const position=Math.max(0,Math.min(window.scrollY,document.documentElement.scrollHeight-innerHeight))
- const pastTitle=selected && $('#detail').getBoundingClientRect().bottom<=$('#timeline').getBoundingClientRect().bottom
+ const pastTitle=$('#detail').getBoundingClientRect().bottom<=$('#timeline').getBoundingClientRect().bottom
  if(!pastTitle || position===0 || Math.abs(position-lastScroll)>=8){
    panel.classList.toggle('reading',Boolean(pastTitle && position>lastScroll))
    lastScroll=position
@@ -432,6 +445,7 @@ async function render(jumpToStory=false){
  cancelAnimationFrame(pendingFit)
  const token=++version
  observer?.disconnect()
+ observer=null
  dial?.disconnect?.()
  reading?.disconnect()
  reading=dial=null
@@ -451,7 +465,7 @@ async function render(jumpToStory=false){
    fit(extent)
    $('#status').textContent='All locations'
  }
- $('#follow').parentElement.hidden=!d||(!routes(d).length&&!d.events?.some(f=>f.geometry))
+ $('#follow').parentElement.hidden=!d||(!d.blocks.some(b=>b.kind==='route')&&!d.events?.some(f=>f.geometry))
  $('#follow').checked=true
  $('#status').textContent=''
  window.scrollTo(0,0)
@@ -484,7 +498,8 @@ async function render(jumpToStory=false){
    await ready
    if(token!==version)return
    for(const marker of counts.splice(0))marker.remove()
-   resizeMap()
+   // Switching views can change the map size before ResizeObserver runs.
+   if(map.getCanvas().clientHeight!==mapBox.clientHeight)resizeMap()
    if(d){
      const features=mapFeatures(d)
      map.setFilter('active-event',['==','event',''])

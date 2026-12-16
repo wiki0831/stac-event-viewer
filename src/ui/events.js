@@ -1,4 +1,12 @@
-const date=s=>s?new Date(s.slice(0,10)).toLocaleDateString('en-US',{year:'numeric',month:s.length>4?'short':undefined,day:s.length===10?'numeric':undefined,timeZone:'UTC'}):''
+// Reuse formatters for the three date precisions used by the catalog.
+const formatter=options=>new Intl.DateTimeFormat('en-US',{timeZone:'UTC',year:'numeric',...options})
+const year=formatter({}),month=formatter({month:'short'}),day=formatter({month:'short',day:'numeric'})
+function date(value){
+  if(!value)return ''
+  const format=value.length===10?day:value.length>4?month:year
+  const time=Date.parse(value.slice(0,10))
+  return Number.isFinite(time)?format.format(time):''
+}
 export function period({start,end,events}){
   if(!start)return 'Dates pending'
   // Preserve the precision of a matching event when coverage spans a full month.
@@ -10,18 +18,19 @@ export function period({start,end,events}){
 }
 
 export function eventsFor(events){
-  return events.flatMap(({id,title,geometry=null,...time})=>{
+  return events.map(({id,title,geometry=null,...time})=>{
     const from=time.start_datetime||time.datetime,to=time.end_datetime||time.datetime
-    if(!(Date.parse(from)<=Date.parse(to)))return [{type:'Feature',id,geometry,properties:{title}}]
+    const startTime=Date.parse(from),endTime=Date.parse(to)
+    if(!(startTime<=endTime))return {type:'Feature',id,geometry,properties:{title}}
     let start=from.slice(0,10),end=to.slice(0,10)
     // Display whole calendar intervals without implying exact days.
-    if(from.endsWith('-01T00:00:00Z') && new Date(Date.parse(to)+1000).toISOString().endsWith('-01T00:00:00.000Z')){
+    if(from.endsWith('-01T00:00:00Z') && new Date(endTime+1000).toISOString().endsWith('-01T00:00:00.000Z')){
       const length=start.endsWith('-01-01') && end.endsWith('-12-31')?4:7
       start=start.slice(0,length)
       end=end.slice(0,length)
     }
-    const isInterval=Date.parse(to)>Date.parse(from)
-    return [{type:'Feature',id,geometry,properties:{title,start,end,isInterval}}]
+    const isInterval=endTime>startTime
+    return {type:'Feature',id,geometry,properties:{title,start,end,isInterval}}
   })
 }
 
@@ -41,8 +50,9 @@ export function scrollToPassage(element){
 }
 
 // Keep reading order independent of event chronology.
-export function reader(article,events,activate,showCollection){
+export function reader(article,eventsById,activate,showCollection){
   const anchors=Array.from(article.querySelectorAll('[data-event]'))
+  const anchorsById=new Map(anchors.map(anchor=>[anchor.dataset.event,anchor]))
   let current, jumpY, target
   // Lazy photos above a deep link can expand after the initial scroll.
   // Keep the target aligned only while the reader stays at that scroll position.
@@ -60,11 +70,11 @@ export function reader(article,events,activate,showCollection){
     current?.removeAttribute('aria-current')
     current=anchor
     current.setAttribute('aria-current','true')
-    const feature=events.find(f=>f.id===anchor.dataset.event)
+    const feature=eventsById.get(anchor.dataset.event)
     activate(feature,explicit)
   }
   function jump(id){
-    const anchor=anchors.find(a=>a.dataset.event===id)
+    const anchor=anchorsById.get(id)
     if(!anchor)return
     select(anchor,true)
     align(anchor)
@@ -88,14 +98,15 @@ export function reader(article,events,activate,showCollection){
   function track(){
     if(jumpY!==undefined){
       if(scrollY===jumpY)return
-      // A shrinking map can clamp a deep link to the new bottom of a short story.
+      // A layout change can clamp a deep link to the new bottom of a short story.
       if(jumpY>scrollY && scrollY+innerHeight>=document.documentElement.scrollHeight-1){
         jumpY=scrollY
         return
       }
       release()
     }
-    if(atCollectionTitle()){
+    const inset=readerInset()
+    if(atCollectionTitle(inset)){
       if(current){
         current.removeAttribute('aria-current')
         current=null
@@ -105,13 +116,20 @@ export function reader(article,events,activate,showCollection){
     }
     if(!current && article.getBoundingClientRect().top>=innerHeight)return
     const atEnd=scrollY+innerHeight>=document.documentElement.scrollHeight-1
-    const line=Math.max(innerHeight*.44,readerInset()+36)
-    const active=atEnd?anchors.at(-1):anchors.filter(a=>a.getBoundingClientRect().top<=line).at(-1)
-    select(active||anchors[0])
+    if(atEnd)return select(anchors.at(-1))
+    const line=Math.max(innerHeight*.44,inset+36)
+    // Anchors are in document order. Read live positions so lazy images can shift them.
+    let low=0,high=anchors.length
+    while(low<high){
+      const mid=Math.floor((low+high)/2)
+      if(anchors[mid].getBoundingClientRect().top<=line)low=mid+1
+      else high=mid
+    }
+    select(anchors[Math.max(0,low-1)])
   }
   return {jump,jumpPhoto,track,disconnect:release}
 }
 
-export function atCollectionTitle(){
-  return scrollY<=0 || document.querySelector('#detail').getBoundingClientRect().top>=readerInset()
+export function atCollectionTitle(inset=readerInset()){
+  return scrollY<=0 || document.querySelector('#detail').getBoundingClientRect().top>=inset
 }

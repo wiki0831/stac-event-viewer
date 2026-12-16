@@ -1,4 +1,7 @@
-const dateValue=value=>Number.isFinite(Date.parse(value))?Date.parse(value):null
+function dateValue(value){
+  const time=Date.parse(value)
+  return Number.isFinite(time)?time:null
+}
 
 export function timelineSort(stories,updateLinks){
   const original=stories.slice()
@@ -21,7 +24,9 @@ export function timelineSort(stories,updateLinks){
   let active='',keys=[]
   function apply(sortby){
     const parts=sortby?sortby.split(',').map(s=>s.trim().replace(/^\+/,'')):[]
-    active=parts.every(p=>p&&options.has(p))?parts.join(','):''
+    const next=parts.every(p=>p&&options.has(p))?parts.join(','):''
+    if(active===next)return
+    active=next
     keys=active?active.split(',').map(key=>({field:key.replace(/^-/,''),
       direction:key.startsWith('-')?-1:1})):[]
     stories.splice(0,stories.length,...original)

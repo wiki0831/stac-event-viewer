@@ -38,11 +38,13 @@ export function datePins(pins,events,open){
   return function draw(position){
     const groups=[]
     const width=pins.clientWidth
+    const diameter=parseFloat(getComputedStyle(pins).getPropertyValue('--pin-size'))
+    const inset=diameter/2+1
     pins.replaceChildren()
     for(const event of events){
-      const left=Math.max(16,Math.min(width-16,position(event)*width))
+      const left=Math.max(inset,Math.min(width-inset,position(event)*width))
       const last=groups.at(-1)
-      if(last&&left-last.left<34)last.members.push(event)
+      if(last&&left-last.left<diameter+4)last.members.push(event)
       else groups.push({left,members:[event]})
     }
     for(const {left,members} of groups){
@@ -51,7 +53,8 @@ export function datePins(pins,events,open){
       if(colors.length===1)applyColor(button,colors[0])
       else{
         const stops=colors.map((color,i)=>color+' '+i*100/colors.length+'% '+(i+1)*100/colors.length+'%')
-        button.style.setProperty('--tape','radial-gradient(circle, var(--ink) 48%, transparent 51%), conic-gradient('+stops.join(',')+')')
+        button.className='group-pin'
+        button.style.setProperty('--segments',stops.join(','))
       }
       const first=members[0]
       button.style.left=left+'px'

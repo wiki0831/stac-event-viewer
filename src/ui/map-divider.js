@@ -15,17 +15,22 @@ export function mapDivider(panel,map,controls,bar){
     saved=JSON.parse(sessionStorage.getItem(storageKey))
   }catch{ /* Use defaults if storage is unavailable or invalid. */ }
   // The overview stores a flex share, the reader stores a pixel height.
+  const styles=getComputedStyle(panel)
+  const minimum=parseFloat(styles.getPropertyValue('--map-min'))
+  const timelineMin=parseFloat(styles.getPropertyValue('--timeline-min'))
   const overview=restoreView(saved?.overview,0,1)
-  const reader=restoreView(saved?.reader,120,Infinity)
+  const reader=restoreView(saved?.reader,minimum,Infinity)
   function save(){
     try{
       sessionStorage.setItem(storageKey,JSON.stringify({overview,reader}))
     }catch{ /* The controls still work in memory when storage is blocked. */ }
   }
   let view=overview,drag
-  const maximum=()=>Math.max(120,view===reader?Math.round(innerHeight*.55):panel.clientHeight-bar.offsetHeight-200)
+  function maximum(){
+    if(view===reader)return parseFloat(getComputedStyle(map).maxHeight)
+    return Math.max(minimum,panel.clientHeight-bar.offsetHeight-timelineMin)
+  }
   function describe(){
-    if(bar.hidden)return
     const height=map.offsetHeight
     bar.setAttribute('aria-valuemax',Math.max(height,maximum()))
     bar.setAttribute('aria-valuenow',height)
@@ -42,18 +47,17 @@ export function mapDivider(panel,map,controls,bar){
       if(size>0)map.style.setProperty('--reader-height',size+'px')
       else map.style.removeProperty('--reader-height')
     }
-    describe()
   }
   function resize(height){
-    const max=maximum()
-    const pixels=Math.min(max,Math.max(120,height))
-    view.collapsed=height<60
+    const max=drag?.maximum??maximum()
+    const pixels=Math.min(max,Math.max(minimum,height))
+    view.collapsed=height<minimum/2
     if(view.collapsed){
       if(drag)view.size=drag.initial
     }else if(view===reader){
       view.size=pixels
     }else{
-      view.size=(pixels-120)/Math.max(1,max-120)
+      view.size=(pixels-minimum)/Math.max(1,max-minimum)
     }
     apply()
   }
@@ -64,7 +68,7 @@ export function mapDivider(panel,map,controls,bar){
   bar.onpointerdown=e=>{
     if(e.button!==0||!e.isPrimary)return
     bar.setPointerCapture(e.pointerId)
-    drag={id:e.pointerId,y:e.clientY,height:map.offsetHeight,initial:view.size,moved:false}
+    drag={id:e.pointerId,y:e.clientY,height:map.offsetHeight,maximum:maximum(),initial:view.size,moved:false}
   }
   bar.onpointermove=e=>{
     if(drag?.id!==e.pointerId)return
@@ -85,8 +89,8 @@ export function mapDivider(panel,map,controls,bar){
     switch(e.key){
       case 'Home': if(height)toggle(); break
       case 'End': resize(maximum()); break
-      case 'ArrowUp': resize(height<=120?0:height-32); break
-      case 'ArrowDown': resize(height?height+32:120); break
+      case 'ArrowUp': resize(height<=minimum?0:height-32); break
+      case 'ArrowDown': resize(height?height+32:minimum); break
       case 'Enter': case ' ': toggle(); break
       default:return
     }

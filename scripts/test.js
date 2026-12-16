@@ -8,6 +8,17 @@ let browser
 try{
   browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
   const page=await browser.newPage()
+  async function waitForMarkers(count){
+    await page.evaluate(async()=>{
+      window.viewer=await import(document.querySelector('script[src*="main.js"]').src)
+    })
+    await page.waitForFunction(expected=>{
+      const {map}=window.viewer
+      return map?.loaded()&&!map.isMoving()&&map.queryRenderedFeatures({
+        layers:['event-point','event-line','event-area']
+      }).length>=expected
+    },count)
+  }
   async function checkTimelineAlignment(){
     const title=await page.locator('#collection-title').boundingBox()
     const label=await page.locator('#timeline .clock span').boundingBox()
@@ -157,7 +168,7 @@ try{
     if(key==='-end')assert.match(await page.locator('.event-bar small').first().innerText(),/Present/i)
   }
   assert.equal(requests.length,4)
-  await page.waitForFunction(()=>Number(document.querySelector('#map').dataset.visibleEvents)>0)
+  await waitForMarkers(1)
   assert.deepEqual(await page.locator('.event-bar').evaluateAll(bars=>
     bars.map(bar=>bar.style.getPropertyValue('--tape'))),['#3465ab','#fa8702'])
   const divider=page.getByRole('separator',{name:'Map height'})
@@ -171,7 +182,9 @@ try{
   }
   const mapHeight=()=>page.locator('#map').evaluate(el=>el.clientHeight)
   const initialHeight=await mapHeight()
+  const firstPin=await page.locator('.event-pins button').first().elementHandle()
   await dragDivider(-100)
+  assert(await firstPin.evaluate(pin=>pin.isConnected),'Height changes should preserve timeline markers')
   assert(Math.abs(await mapHeight()-initialHeight+100)<2)
   await dragDivider(-await mapHeight())
   assert(await page.locator('#map').isHidden())
@@ -190,7 +203,9 @@ try{
   assert.deepEqual(colors,['#3465ab','#fa8702'])
   assert.deepEqual(point,[{type:'Point',coordinates:[11,22]},{type:'Point',coordinates:[11,22]}])
   const desktopLayout=await timelineLayout()
-  await page.click('#map')
+  await waitForMarkers(2)
+  const marker=await page.evaluate(()=>window.viewer.map.project([11,22]))
+  await page.locator('#map').click({position:marker})
   await page.locator('.map-stories a').first().click()
   await page.waitForSelector('article')
   assert.deepEqual(await timelineLayout(),desktopLayout)
@@ -218,6 +233,8 @@ try{
   await page.waitForSelector('[data-event="one#stop"][aria-current]')
   await page.locator('figure button').click()
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='First day')
+  await page.locator('figure button').click()
+  assert.equal(requests.filter(p=>p==='/north/route.geojson').length,1)
   await page.click('#gallery-tab')
   assert(await pickerSelect.isVisible())
   assert(await pickerSelect.isEnabled())
@@ -264,11 +281,8 @@ try{
   await page.waitForSelector('article')
   assert.deepEqual(await timelineLayout(),mobileLayout)
   // A collection opens on both locations. Scrolling starts following the first stop.
-  await page.evaluate(async()=>{
-    window.testMap=(await import(document.querySelector('script[src*="main.js"]').src)).map
-  })
   const waitForCenter=lng=>page.waitForFunction(expected=>
-    !window.testMap.isMoving()&&Math.abs(window.testMap.getCenter().lng-expected)<0.001,lng)
+    !window.viewer.map.isMoving()&&Math.abs(window.viewer.map.getCenter().lng-expected)<0.001,lng)
   const fullHeight=await mapHeight()
   assert.equal(await page.locator('#pin-map').count(),0)
   for(let pass=0;pass<2;pass++){
@@ -325,12 +339,18 @@ try{
   shared.assets={cover:{href:'../north/cover.png'},extra:{href:'extra.png'}}
   await page.goto(base+'catalog.json&view=Asset')
   await page.waitForSelector('#photos .print')
+  const mapRequests=()=>page.evaluate(()=>performance.getEntriesByType('resource')
+    .filter(entry=>entry.name.includes('maplibre-gl')).length)
+  assert.equal(await mapRequests(),0,'Opening Asset directly should skip MapLibre')
   assert.equal(await page.locator('#photos .print').count(),2)
   await page.locator('#photos button').first().click()
   assert.equal(await page.locator('#photo-stories a').count(),2)
   await page.keyboard.press('Escape')
   await page.locator('#photos a').first().click()
   await page.waitForSelector('article img')
+  await waitForMarkers(1)
+  assert(await mapRequests()>0)
+  assert.equal(await page.locator('#photos .print').count(),0)
   assert(await page.locator('#tabs').isHidden())
   await page.setViewportSize({width:1280,height:800})
   await page.click('#gallery-tab')
@@ -369,16 +389,13 @@ try{
     geometry:{type:'Point',coordinates:[11,22]},assets:{grid:{href:'rain.tif',type:'image/tiff'}}
   }
   await page.goto(base+'rain/collection.json')
-  await page.waitForFunction(()=>Number(document.querySelector('#map').dataset.visibleEvents)>0)
+  await waitForMarkers(1)
   assert.equal(await page.locator('.event-pins button').count(),1)
   await divider.click()
   await page.locator('.event-bar').click()
   await page.waitForSelector('article [data-event="gauge"]')
   assert(await page.locator('#map').isVisible())
-  await page.waitForFunction(async()=>{
-    const {map}=await import(document.querySelector('script[src*="main.js"]').src)
-    return map.getZoom()===5.5&&Math.abs(map.getCenter().lng-11)<1e-6
-  })
+  await page.waitForFunction(()=>window.viewer.map.getZoom()===5.5&&Math.abs(window.viewer.map.getCenter().lng-11)<1e-6)
   assert.equal(await page.locator('article strong').innerText(),'rainfall')
   assert.equal(await page.locator('article a').getAttribute('href'),'https://example.org/rain/notes.html')
   assert.match(await page.locator('article').innerText(),/Station A/i)
@@ -392,33 +409,28 @@ try{
   docs['/rain/station.json'].geometry={type:'MultiPoint',coordinates:pair}
   docs['/rain/station.json'].bbox=[10.8,22,11.2,22]
   await page.goto(base+'rain/collection.json')
-  await page.waitForFunction(()=>Number(document.querySelector('#map').dataset.visibleEvents)>=2)
-  await page.evaluate(async()=>{
-    window.testMap=(await import(document.querySelector('script[src*="main.js"]').src)).map
-  })
+  await waitForMarkers(2)
   async function clickMarker(coordinates){
     const position=await page.evaluate(coords=>{
-      const p=window.testMap.project(coords)
+      const p=window.viewer.map.project(coords)
       return {x:p.x,y:p.y}
     },coordinates)
     await page.locator('#map').click({position})
     await page.waitForFunction(([x,y])=>{
-      const center=window.testMap.getCenter()
+      const center=window.viewer.map.getCenter()
       return Math.abs(center.lng-x)<1e-6&&Math.abs(center.lat-y)<1e-6
     },coordinates)
   }
   await clickMarker(pair[1])
   assert.equal(new URL(page.url()).searchParams.get('point'),'1')
   await page.waitForSelector('[data-event="gauge"][aria-current]')
-  await page.waitForFunction(()=>Number(document.querySelector('#map').dataset.visibleEvents)>=2)
+  await waitForMarkers(2)
   await clickMarker(pair[0])
   assert.equal(new URL(page.url()).searchParams.get('point'),'0')
   await page.reload()
   await page.waitForSelector('[data-event="gauge"][aria-current]')
-  await page.waitForFunction(async()=>{
-    const {map}=await import(document.querySelector('script[src*="main.js"]').src)
-    return map&&Math.abs(map.getCenter().lng-10.8)<1e-6
-  })
+  await waitForMarkers(1)
+  await waitForCenter(10.8)
   docs['/rain/collection.json'].description='[West](stops.geojson#/features/0)\n\n[East](stops.geojson#/features/1)'
   docs['/rain/station.json'].assets.stops={href:'stops.geojson'}
   docs['/rain/stops.geojson']={type:'FeatureCollection',features:pair.map((coordinates,id)=>({

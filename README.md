@@ -33,7 +33,7 @@ Anyone who can reach the dev server can access the entire proxied server. Use a 
 - The tab remembers separate divider positions for the overview and reader, including collapsed maps. Scrolling keeps the chosen height. Reloading the page keeps these preferences.
 - Select a duration bar or an undated Collection to open it. Select a diamond or map marker to jump to an Item. Numbered groups show nearby dates or shared coordinates.
 - Dated Items without geometry still appear on the timeline. **Follow** moves the map as you read. **All locations** fits the mapped locations in view.
-- **Previous** and **Next** follow the selected sort order. **Overview** returns to the Collection list.
+- **Previous** and **Next** follow the selected sort order. **Collections** returns to the Collection list.
 - The **Asset** tab shows supported images across Collections, listing shared images once. Use the header picker to filter by Collection or select **All** to see the full gallery. The tab is disabled when there are no images. The viewer does not render GeoTIFF rasters.
 
 Existing links use `?catalog=…&story=collection-id&event=item-id`. Both IDs are optional. Clicking a MultiPoint marker adds a zero-based coordinate index such as `&point=1` for the second point. The viewer centers on that coordinate and opens its matching passage when available. For an annotated feature, use `&event=item-id%23feature-id`, where `%23` encodes the separator.
@@ -69,3 +69,5 @@ Items without a passage appear at the end of the Collection. Explicit route asse
 ## Build and test
 
 Run `npm run check` to build and test with locally installed Google Chrome. The tests use synthetic catalogs. Deploy the contents of `dist/` to a static host.
+
+Run `node scripts/performance.js` for a local Chrome benchmark of the timeline and reader. It measures 500 items and 100 scroll steps at desktop and phone widths without loading map tiles or external data. Compare repeated runs on the same machine.
