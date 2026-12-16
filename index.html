@@ -1,10 +1,8 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content=""><meta name="stac-catalog" content="./catalog.json"><title>STAC Event Viewer</title></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content=""><meta name="stac-catalog" content="./catalog.json"><title>STAC Story Viewer</title></head>
 <body>
 <header><div class="wrap"><a data-archive id="collection-title"></a>
-<div class="browse-tools">
-<select id="collections" aria-label="Collection" hidden></select>
 <nav id="tabs" aria-label="Browse"><a href="?" id="viewer-tab">Map</a><a href="?view=Asset" id="gallery-tab">Asset</a></nav>
-</div></div></header>
+</div></header>
 <aside id="warnings" class="wrap" role="status"></aside>
 <section hidden id="gallery" class="wrap" aria-label="Asset">
 <div class="gallery-heading"><h2>Asset</h2><output id="count"></output></div>
@@ -19,14 +17,13 @@
 <span id="status" role="status"></span>
 <label hidden><input id="follow" type="checkbox" checked> Follow</label>
 <button id="all-stops" hidden>All stops</button>
-<button id="reader-gallery" hidden aria-label="Open Asset" title="Asset"><svg width="17" height="16" viewBox="0 0 20 18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M1 5h4l2-3h6l2 3h4v11H1Z"/><circle cx="10" cy="10" r="3.2"/></svg></button>
 </div>
 <div id="timeline" aria-label="Timeline"></div>
 <div class="nav-drawer">
-<nav id="event-nav" aria-label="Item navigation" hidden>
-<a rel="prev" aria-label="Previous item"><span>Previous</span></a>
-<div class="event-picker"><strong aria-hidden="true"></strong><select aria-label="Choose item"></select></div>
-<a rel="next" aria-label="Next item"><span>Next</span></a>
+<nav id="event-nav" aria-label="Story navigation" hidden>
+<a rel="prev" aria-label="Previous story"><span>Previous</span></a>
+<div class="event-picker"><strong aria-hidden="true"></strong><select aria-label="Choose story"></select></div>
+<a rel="next" aria-label="Next story"><span>Next</span></a>
 <a data-archive><svg aria-hidden="true" width="15" height="15" viewBox="0 0 15 15" fill="currentColor"><path d="M1 1h5.5v5.5H1zM8.5 1H14v5.5H8.5zM1 8.5h5.5V14H1zM8.5 8.5H14V14H8.5z"/></svg>Overview</a>
 </nav>
 </div>
@@ -34,7 +31,7 @@
 <div class="wrap" id="content">
 <div id="detail"></div>
 <div id="results"></div>
-<nav id="event-footer" aria-label="End of item" hidden>
+<nav id="event-footer" aria-label="End of story" hidden>
 <a rel="prev">← Previous</a>
 <a data-archive>Overview</a>
 <a rel="next">Next →</a>

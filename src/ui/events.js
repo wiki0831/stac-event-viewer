@@ -5,6 +5,7 @@ export function period({start,end,moments}){
   const first=moments?.[0]?.properties,last=moments?.at(-1)?.properties
   const label=(day,partial)=>date(partial && day?.startsWith(partial)?partial:day)
   const from=label(start,first?.start),to=label(end,last?.end||last?.start)
+  if(end===null)return from+' – Present'
   return to && to!==from?from+' – '+to:from
 }
 

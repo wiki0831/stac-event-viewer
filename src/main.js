@@ -1,26 +1,22 @@
-import {mapPreview,radarRatio} from './ui/map-preview.js'
-import {itemDetails} from './ui/item-details.js'
-import {catalogURL,setupNavigation,currentEvent,eventLink,updateNavigation} from './ui/navigation.js'
+import {catalogURL,setupNavigation,currentStory,storyLink,updateNavigation} from './ui/navigation.js'
 import {markerColors} from './ui/colors.js'
 import {period,momentDate,reader,scrollToPassage} from './ui/events.js'
 import {timeline} from './ui/timeline.js'
-import {loadCatalog,read,resolveHref} from './stac.js'
-import {filterCatalog} from './ui/filters.js'
+import {loadCatalog,read,resolveHref,CollectionLimitError} from './stac.js'
 import {icon} from './ui/icons.js'
 import './styles/site.css'
 import {marked} from 'marked'
 import purify from 'dompurify'
 import {gpx} from '@tmcw/togeojson'
-import timelineSorts from './viewer.json'
 import {setupGallery} from './ui/gallery.js'
-import {readerItems} from './ui/reader-items.js'
+import {loadStory} from './ui/reader-items.js'
 
 let reading, dial
 const $=s=>document.querySelector(s)
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const panel=$('#panel'),results=$('#results')
-let items=[],selected,observer,map,version=0,problem=''
-const timelineRows=()=>$('#timeline .bands:not(.moment-pins)')
+let stories=[],selected,observer,map,version=0,problem=''
+const timelineRows=()=>$('#timeline .event-rows')||$('#timeline')
 let archiveScroll=0
 // Keep page scrolling over the pinned map. Trackpad pinches arrive as Ctrl+wheel.
 $('#map').addEventListener('wheel',event=>{
@@ -29,35 +25,23 @@ $('#map').addEventListener('wheel',event=>{
 
 let visit
 function showCollection(collection){
- const title=collection.title?.trim()||collection.id||'STAC Event Viewer'
+ const title=collection.title?.trim()||collection.id||'STAC Story Viewer'
  const description=collection.description||''
  document.title=title
  $('#collection-title').textContent=title
  $('meta[name="description"]').content=description
 }
 
-let gallery,data,filterKey
+let gallery,requestId=0
+const cache=new Map()
 async function load(){
- $('#collection-title').textContent='STAC Event Viewer'
- $('#results').textContent='Loading catalog…'
- data=await loadCatalog(catalogURL())
- showCollection(data.root)
- $('#collection-title').title=data.root.description||''
- if(data.warnings.length){
-   $('#warnings').textContent=data.warnings.length+' linked resources unavailable'
-   console.warn('Unavailable resources',data.warnings)
- }
-}
-function applyFilters(){
- if(!data)return
- const params=new URLSearchParams(location.search)
- const key=JSON.stringify([params.get('collections'),params.has('items')])
- if(key===filterKey)return
- filterKey=key
- const selection=filterCatalog(data,visit)
- items=readerItems(selection)
- gallery=setupGallery(selection,items,render)
- return true
+ $('#results').textContent='Loading stories…'
+ const catalog=await loadCatalog(catalogURL())
+ stories=catalog.stories
+ showCollection(catalog.root)
+ $('#collection-title').title=catalog.root.description||''
+ if(catalog.warnings.length)problem='Some collections could not be loaded.'
+ gallery=setupGallery(stories,render)
 }
 const routes=d=>d.blocks.filter(b=>b.kind==='route')
 function locations(d){
@@ -103,8 +87,27 @@ async function init(){
    const [hit]=hits
    if(!hit)return
    if(!selected){
-     const event=items.find(d=>d.id===hit.properties.event)
-     if(event)openEvent(event,hit.properties.moment)
+     const ids=new Set(hits.map(f=>f.properties.event))
+     const choices=stories.filter(s=>ids.has(s.id))
+     if(choices.length===1)visit(storyLink(choices[0]))
+     else if(choices.length){
+       storyPopup?.remove()
+       const links=document.createElement('nav')
+       links.className='map-stories'
+       links.setAttribute('aria-label','Stories at this location')
+       for(const story of choices){
+         const link=document.createElement('a')
+         link.textContent=story.title
+         link.href=storyLink(story)
+         link.onclick=e=>{
+           if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
+           e.preventDefault()
+           visit(link.href)
+         }
+         links.append(link)
+       }
+       storyPopup=new lib.Popup({offset:12}).setLngLat(e.lngLat).setDOMContent(links).addTo(map)
+     }
      return
    }
    const active=$('[data-moment][aria-current]')?.dataset.moment
@@ -114,8 +117,7 @@ async function init(){
  map.on('movestart',e=>{if(e.originalEvent)$('#follow').checked=false})
  await new Promise(resolve=>map.once('style.load',resolve))
 }
-let clearPreview
-let ready
+let ready,storyPopup
 function draw(data,focus=true){
  map.getSource('tracks').setData(data)
  if(focus)fit(data)
@@ -161,11 +163,11 @@ function fit(data){
 function overview(){
  if(!map?.getSource('tracks')||selected)return
  map.setFilter('active-stop',['==','moment',''])
- const features=items.filter(item=>!item.summary).flatMap(mapFeatures)
+ const features=stories.flatMap(mapFeatures)
  map.getSource('moments').setData({...empty,features})
  draw(empty,false)
  if(features.length)fit({...empty,features})
- $('#status').textContent=features.length?'':'No mapped items'
+ $('#status').textContent=features.length?'':'No mapped stories'
 }
 function showMoment(feature,explicit){
  dial?.selectMoment(feature)
@@ -187,11 +189,10 @@ function validRoute(data){
  default:return false
  }
 }
-function renderEvent(d,token){
+function renderStory(d,token){
  const article=document.createElement('article')
  let words=0
  results.replaceChildren(article)
- if(d.item)results.append(itemDetails(d.item))
  for(const {kind,asset,key,chunk} of d.blocks){
  if(kind==='markdown'){
  const part=document.createElement('div')
@@ -224,13 +225,8 @@ function renderEvent(d,token){
  const url=resolveHref(asset.href,d.url)
  if(kind==='photo'){
  const img=new Image()
- const ratio=radarRatio(d.item,asset)
- if(ratio){
-   img.className='radar-preview'
-   img.style.setProperty('--radar-ratio',ratio)
- }
  el.dataset.photo=asset.id
- img.alt=asset.alt||asset.title||key;img.loading='lazy';img.src=url
+ img.alt=asset.alt??asset.title??asset.key??'';img.loading='lazy';img.src=url
  el.append(img)
  }else{
  el.textContent=asset.title||'Show route'
@@ -242,10 +238,8 @@ function renderEvent(d,token){
  }
  }catch{el.textContent='Asset unavailable'}
  }
- if(d.narrative){
+ {
    const headings=[...article.querySelectorAll('h2')]
-   const lead=article.querySelector(':scope > div:first-child > p:first-child')
-   lead?.classList.add('lead')
    const hasChapters=headings.length>=2
    const index=document.createElement(hasChapters?'details':'div')
    index.className='chapters'
@@ -273,8 +267,7 @@ function renderEvent(d,token){
      })
      index.append(list)
    }else index.append(time)
-   if(lead)lead.after(index)
-   else article.prepend(index)
+   article.prepend(index)
  }
  reading=reader(article,d.moments,showMoment)
  article.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.replaceWith('Image unavailable')},true)
@@ -285,7 +278,7 @@ function renderEvent(d,token){
  const {url,asset}=btn.route
  try{
  await ready
- const xml=asset.type?.includes('gpx')
+ const xml=asset.kind==='gpx'
  const body=asset.data??await read(url,!xml)
  const data=xml?gpx(new DOMParser().parseFromString(body,'application/xml')):body
  if(!validRoute(data))throw Error()
@@ -297,16 +290,9 @@ function renderEvent(d,token){
  observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)focusRoute(e.target)}),{rootMargin:'-30% 0px -10%'})
  article.querySelectorAll('figure button').forEach(b=>observer.observe(b))
 }
-let pendingMoment
-function openEvent(d,moment){
- pendingMoment=moment
- if(d===selected)window.scrollTo(0,0)
- else visit(eventLink(d))
-}
 function showTimeline(){
- dial?.disconnect?.()
- dial=timeline($('#timeline'),selected?[selected]:items,selected,openEvent,id=>reading?.jump(id),timelineSorts)
- if(!selected && timelineRows())timelineRows().scrollTop=archiveScroll
+ dial=timeline($('#timeline'),stories,selected,story=>visit(storyLink(story)),id=>reading?.jump(id))
+ if(!selected)timelineRows().scrollTop=archiveScroll
 }
 let lastScroll=0
 function updatePanel(){
@@ -322,21 +308,42 @@ function updatePanel(){
 }
 window.addEventListener('scroll',updatePanel,{passive:true})
 async function render(jumpToStory=false){
- const changed=applyFilters()
- if(gallery?.sync(!changed && jumpToStory!==true && currentEvent(items)===selected && version>0))return
+ storyPopup?.remove()
+ const request=++requestId
+ const story=currentStory(stories)
+ let d
+ $('#warnings').textContent=problem
+ if(story){
+   if(!cache.has(story)){
+     $('#warnings').textContent='Loading story…'
+     cache.set(story,loadStory(story).catch(error=>{
+       cache.delete(story)
+       throw error
+     }))
+   }
+   try{
+     d=await cache.get(story)
+     if(request!==requestId)return
+     $('#warnings').textContent=d.warnings.length?'Some story assets could not be loaded.':''
+   }catch(error){
+     if(request!==requestId)return
+     console.error(error)
+     $('#warnings').textContent='Could not load this story. Select it again to retry.'
+   }
+ }
+ document.title=d?d.title+' · '+$('#collection-title').textContent:$('#collection-title').textContent
+ if(gallery?.sync(d,jumpToStory!==true&&d===selected&&version>0))return
+ if(!selected)archiveScroll=timelineRows().scrollTop
  cancelAnimationFrame(pendingFit)
- clearPreview?.()
- clearPreview=undefined
  const token=++version
  observer?.disconnect()
  dial?.disconnect?.()
  reading?.disconnect()
  reading=dial=null
- if(!selected)archiveScroll=timelineRows()?.scrollTop||0
- const d=selected=currentEvent(items)
+ selected=d
  panel.classList.toggle('pinned',Boolean(d))
  document.body.classList.toggle('archive',!d)
- updateNavigation($('#event-nav'),$('#event-footer'),items,d)
+ updateNavigation($('#event-nav'),$('#event-footer'),stories,d)
  $('#detail').innerHTML=d?`<h2>${esc(d.title)}</h2><span class="dates">${icon('date')}${esc(period(d))}</span>`:''
  const stops=d?locations(d).map(f=>f.geometry):[]
  $('#all-stops').hidden=!stops.length||!d?.moments.length
@@ -354,20 +361,18 @@ async function render(jumpToStory=false){
  ready??=init()
  showTimeline()
  if(d){
-   renderEvent(d,token)
+   renderStory(d,token)
    const params=new URLSearchParams(location.search)
    const photo=params.get('photo')
-   const moment=pendingMoment||params.get('moment')
+   const moment=params.get('moment')
    if(photo)reading.jumpPhoto(photo)
    else if(moment)reading?.jump(moment)
-   pendingMoment=undefined
- }else results.textContent=problem||(items.length?'':'No matching items.')
+ }else results.textContent=stories.length?'':'No Markdown stories found.'
  try{
    await ready
    if(token!==version)return
    map.resize()
    if(d){
-     if(d.item)clearPreview=mapPreview(map,d.item,data.photos,bounds)
      const features=mapFeatures(d)
      map.getSource('moments').setData({...empty,features})
      draw(empty,false)
@@ -380,7 +385,12 @@ async function render(jumpToStory=false){
  }catch(e){console.error(e);$('#status').textContent='Map unavailable'}
 }
 async function start(){
- try{await load()}catch(e){console.error(e);problem='Catalog unavailable.'}
+ try{await load()}catch(e){
+   console.error(e)
+   $('#results').textContent=e instanceof CollectionLimitError?e.message:'Catalog unavailable.'
+   $('#panel').hidden=true
+   return
+ }
 
  visit=setupNavigation(render)
  render()

@@ -2,27 +2,19 @@ import {eventColor} from './colors.js'
 
 const configured=import.meta.env.VITE_STAC_CATALOG||document.querySelector('meta[name="stac-catalog"]').content
 export const catalogURL=()=>new URL(new URLSearchParams(location.search).get('catalog')||configured,document.baseURI)
-function viewerLink(item){
+export function storyLink(story){
   const params=new URLSearchParams(location.search)
-  for(const key of ['view','items','story','moment','photo'])params.delete(key)
-  if(item?.narrative)params.set('story',item.id)
-  else if(item)params.set('items',item.events[0])
+  for(const key of ['view','collections','items','story','moment','photo'])params.delete(key)
+  if(story)params.set('story',story.id)
   return location.pathname+(params.size?'?'+params:'')
 }
-export const eventLink=viewerLink
 
-export function currentEvent(items){
-  const url=new URL(location.href)
-  const params=url.searchParams
-  if(params.has('items'))return items.find(item=>!item.narrative&&item.events[0]===params.get('items'))
-  const item=items.find(item=>item.id===params.get('story'))
-  // Upgrade old story=event-… bookmarks while retaining the view and photo.
-  if(item&&!item.narrative){
-    params.delete('story')
-    params.set('items',item.events[0])
-    history.replaceState(history.state,'',url)
-  }
-  return item
+export function currentStory(stories){
+  const params=new URLSearchParams(location.search)
+  const id=params.get('story')
+  if(!id)return
+  return stories.find(s=>s.id===id)||
+    stories.find(s=>s.markdown.key===id&&(!params.has('collections')||s.url===params.get('collections')))
 }
 
 export function setupNavigation(render){
@@ -41,22 +33,22 @@ export function setupNavigation(render){
   return visit
 }
 
-export function updateNavigation(nav,footer,items,current){
+export function updateNavigation(nav,footer,stories,current){
   nav.hidden=footer.hidden=!current
   if(!current)return
   nav.style.setProperty('--event-color',eventColor(current))
   const picker=nav.querySelector('select')
-  picker.replaceChildren(...items.map(item=>new Option(item.title,eventLink(item))))
-  picker.value=eventLink(current)
+  picker.replaceChildren(...stories.map(story=>new Option(story.title,storyLink(story))))
+  picker.value=storyLink(current)
   nav.querySelector('strong').textContent=current.title
   picker.title=current.title
 
-  const index=items.indexOf(current)
-  for(const [rel,target] of [['prev',items[index-1]],['next',items[index+1]]]){
+  const index=stories.findIndex(s=>s.id===current.id)
+  for(const [rel,target] of [['prev',stories[index-1]],['next',stories[index+1]]]){
     for(const container of [nav,footer]){
       const link=container.querySelector('[rel="'+rel+'"]')
       if(target){
-        link.href=eventLink(target)
+        link.href=storyLink(target)
         link.title=target.title
         link.removeAttribute('aria-disabled')
       }else{
