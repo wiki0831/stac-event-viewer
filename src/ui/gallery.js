@@ -1,5 +1,5 @@
 import '../styles/gallery.css'
-import {storyLink} from './navigation.js'
+import {storyLink,updatePicker} from './navigation.js'
 
 export function setupGallery(stories,render){
   const $=s=>document.querySelector(s)
@@ -33,12 +33,6 @@ export function setupGallery(stories,render){
   const navigate=(url,jump=false)=>{
     history.pushState(null,'',url)
     render(jump)
-  }
-  const allPhotos=$('#all-photos')
-  allPhotos.onclick=e=>{
-    if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return
-    e.preventDefault()
-    navigate(allPhotos.href)
   }
   history.scrollRestoration='manual'
   for(const tab of [collectionsTab,galleryTab]){
@@ -98,7 +92,6 @@ export function setupGallery(stories,render){
   }
   function draw(){
     grid.replaceChildren(...photos.map(tileFor))
-    $('#count').textContent=photos.length+' '+(photos.length===1?'asset':'assets')
     if(!photos.length)grid.textContent='No assets to display.'
   }
   function updateLinks(){
@@ -123,17 +116,14 @@ export function setupGallery(stories,render){
     main.hidden=active
     updateLinks()
     const picker=$('.event-picker')
-    picker.hidden=!story&&!active
+    updatePicker(picker,stories,story,active)
     const current=active?galleryTab:story?picker:collectionsTab
     for(const control of [collectionsTab,galleryTab,picker]){
       if(control===current)control.setAttribute('aria-current','page')
       else control.removeAttribute('aria-current')
     }
     if(active){
-      allPhotos.hidden=!story
-      const all=new URL(storyLink(),location.href)
-      all.searchParams.set('view','Asset')
-      allPhotos.href=all
+      if(wasGallery)galleryY=0
       photos=galleryPhotos(story)
       draw()
       scrollTo(0,galleryY)

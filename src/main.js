@@ -34,13 +34,7 @@ function resizeMap(){
  }
 }
 new ResizeObserver(resizeMap).observe(mapBox)
-const pinMap=$('#pin-map')
-const syncDivider=mapDivider(panel,mapBox,$('#controls'),$('#map-divider'),pinMap)
-function sizeReaderMap(position){
- const shrink=pinMap.checked?0:Math.min(300,Math.round(position/2))
- mapBox.style.setProperty('--map-shrink',shrink+'px')
-}
-pinMap.onchange=()=>sizeReaderMap(Math.max(0,scrollY))
+const syncDivider=mapDivider(panel,mapBox,$('#controls'),$('#map-divider'))
 let archiveScroll=0
 // Keep page scrolling over the pinned map. Trackpad pinches arrive as Ctrl+wheel.
 $('#map').addEventListener('wheel',event=>{
@@ -398,7 +392,6 @@ function updatePanel(){
  if($('main').hidden)return
  // Clamp Safari's rubber-band scrolling and ignore small direction changes.
  const position=Math.max(0,Math.min(window.scrollY,document.documentElement.scrollHeight-innerHeight))
- if(selected)sizeReaderMap(position)
  const pastTitle=selected && $('#detail').getBoundingClientRect().bottom<=$('#timeline').getBoundingClientRect().bottom
  if(!pastTitle || position===0 || Math.abs(position-lastScroll)>=8){
    panel.classList.toggle('reading',Boolean(pastTitle && position>lastScroll))
@@ -446,7 +439,6 @@ async function render(jumpToStory=false){
  deferredFit=null
  pointFocus=null
  panel.classList.toggle('pinned',Boolean(d))
- pinMap.parentElement.hidden=!d
  document.body.classList.toggle('archive',!d)
  syncDivider(Boolean(d))
  $('#detail').innerHTML=d?`<h2>${esc(d.title)}</h2><span class="dates">${icon('date')}${esc(period(d))}</span>`:''

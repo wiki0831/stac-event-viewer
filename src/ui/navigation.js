@@ -52,21 +52,29 @@ export function updateNavigation(stories,current){
     nav.hidden=!current
     if(current)updateCollectionNav(nav,stories[index-1],stories[index+1])
   }
-  const container=document.querySelector('.event-picker')
+}
+
+export function updatePicker(container,stories,current,assets){
+  container.hidden=!current&&!assets
+  if(container.hidden)return
   const picker=container.querySelector('select')
-  const title=current?.title||'Choose collection'
-  container.classList.toggle('has-selection',Boolean(current))
+  const title=current?.title??'All'
+  function destination(story){
+    const path=storyLink(story)
+    if(!assets)return path
+    const url=new URL(path,location.href)
+    url.searchParams.set('view','Asset')
+    return url.pathname+url.search
+  }
+  container.classList.toggle('all',!current)
   container.style.setProperty('--event-color',current?eventColor(current):'')
   container.querySelector('strong').textContent=title
   picker.title=title
   picker.disabled=!stories.length
-  picker.replaceChildren(...stories.map(story=>new Option(story.title,storyLink(story))))
-  if(!current){
-    const placeholder=new Option(title,'')
-    placeholder.disabled=true
-    picker.prepend(placeholder)
-  }
-  picker.value=current?storyLink(current):''
+  const options=stories.map(story=>new Option(story.title,destination(story)))
+  if(assets)options.unshift(new Option('All',destination()))
+  picker.replaceChildren(...options)
+  picker.value=destination(current)
 }
 
 function updateCollectionNav(nav,previous,next){

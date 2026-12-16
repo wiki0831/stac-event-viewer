@@ -9,7 +9,7 @@ function restoreView(value,min,max){
 }
 
 // Both views use the same gestures but remember their sizes independently.
-export function mapDivider(panel,map,controls,bar,pin){
+export function mapDivider(panel,map,controls,bar){
   let saved
   try{
     saved=JSON.parse(sessionStorage.getItem(storageKey))
@@ -17,10 +17,9 @@ export function mapDivider(panel,map,controls,bar,pin){
   // The overview stores a flex share, the reader stores a pixel height.
   const overview=restoreView(saved?.overview,0,1)
   const reader=restoreView(saved?.reader,120,Infinity)
-  pin.checked=reader.size!==null||saved?.pinned===true
   function save(){
     try{
-      sessionStorage.setItem(storageKey,JSON.stringify({overview,reader,pinned:pin.checked}))
+      sessionStorage.setItem(storageKey,JSON.stringify({overview,reader}))
     }catch{ /* The controls still work in memory when storage is blocked. */ }
   }
   let view=overview,drag
@@ -50,12 +49,8 @@ export function mapDivider(panel,map,controls,bar,pin){
     const pixels=Math.min(max,Math.max(120,height))
     view.collapsed=height<60
     if(view.collapsed){
-      if(drag){
-        view.size=drag.initial
-        pin.checked=drag.pinned
-      }
+      if(drag)view.size=drag.initial
     }else if(view===reader){
-      pin.checked=true
       view.size=pixels
     }else{
       view.size=(pixels-120)/Math.max(1,max-120)
@@ -66,15 +61,10 @@ export function mapDivider(panel,map,controls,bar,pin){
     view.collapsed=!view.collapsed
     apply()
   }
-  pin.addEventListener('change',()=>{
-    reader.size=null
-    apply()
-    save()
-  })
   bar.onpointerdown=e=>{
     if(e.button!==0||!e.isPrimary)return
     bar.setPointerCapture(e.pointerId)
-    drag={id:e.pointerId,y:e.clientY,height:map.offsetHeight,initial:view.size,pinned:pin.checked,moved:false}
+    drag={id:e.pointerId,y:e.clientY,height:map.offsetHeight,initial:view.size,moved:false}
   }
   bar.onpointermove=e=>{
     if(drag?.id!==e.pointerId)return
