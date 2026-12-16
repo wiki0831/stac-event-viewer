@@ -292,7 +292,6 @@ function renderStory(d,token){
      const title=feature.properties.title
      tag.textContent=date+' · '+title
      tag.dataset.date=date
-     tag.dataset.title=title
      article.append(tag)
    }
    continue
@@ -319,7 +318,7 @@ function renderStory(d,token){
  {
    for(const heading of article.querySelectorAll('[data-event] + div > :is(h2,h3):first-child')){
      const marker=heading.parentElement.previousElementSibling
-     if(heading.textContent.trim()===marker.dataset.title)marker.textContent=marker.dataset.date
+     marker.textContent=marker.dataset.date
    }
    const headings=[...article.querySelectorAll('h2')]
    const hasChapters=headings.length>=2

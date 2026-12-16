@@ -276,6 +276,12 @@ try{
   const before=await rowHeight()
   await hideMap.click()
   assert(await rowHeight()>before)
+  for(const size of [{width:1831,height:1282},{width:390,height:840}]){
+    await page.setViewportSize(size)
+    const rows=await page.locator('.event-rows').boundingBox()
+    const gap=size.height-rows.y-rows.height
+    assert(gap>=0 && gap<=16,`Unexpected timeline bottom gap: ${gap}px`)
+  }
   docs['/collections.json'].collections.push(first)
   await page.reload()
   await page.getByText(/exceeds the limit of 50 collections/).waitFor()
