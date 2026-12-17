@@ -108,30 +108,22 @@ export function renderCollection(d,host,map){
     if(!photos.has(photo.item))photos.set(photo.item,[])
     photos.get(photo.item).push(photo)
   }
-  // The Collection's description and its own images introduce the Items.
-  const intro=d.source.doc.description
-  if(intro)article.append(text(intro,d.url))
-  article.append(...(photos.get(undefined)||[]).map(photoFigure))
-  for(const item of d.items){
-    const passage=passagesById.get(item.id)
-    const figures=(photos.get(item)||[]).map(photoFigure)
-    const routes=item.assets.filter(isRoute).map(asset=>routeFigure(asset,asset.title||item.title,focusRoute))
-    article.append(passageMarker(passage))
-    if(!item.description){
-      article.append(...figures,...routes)
-      continue
-    }
-    const part=text(item.description,item.url)
-    // Photos follow the Item's own heading, like a cover.
-    const heading=part.firstElementChild?.matches('h2,h3')&&part.firstElementChild
-    if(heading)heading.after(...figures)
-    else part.prepend(...figures)
-    article.append(part,...routes)
+  // A photo the description shows inline appears only there. The others go above the description.
+  function section(markdown,base,assetPhotos=[]){
+    const part=markdown?text(markdown,base):null
+    const inline=new Set(Array.from(part?.querySelectorAll('img[data-photo]')??[],img=>img.dataset.photo))
+    const figures=assetPhotos.filter(photo=>!inline.has(photo.href)).map(photoFigure)
+    return {part,nodes:part?[...figures,part]:figures}
   }
-  // A passage that opens with its own heading only needs the date in its marker.
-  for(const heading of article.querySelectorAll('[data-passage] + div > :is(h2,h3):first-child')){
-    const marker=heading.parentElement.previousElementSibling
-    marker.textContent=marker.dataset.date
+  // The Collection's description and its own images introduce the Items.
+  article.append(...section(d.source.doc.description,d.url,photos.get(undefined)).nodes)
+  for(const item of d.items){
+    const marker=passageMarker(passagesById.get(item.id))
+    const {part,nodes}=section(item.description,item.url,photos.get(item))
+    // A description that opens with its own heading names the Item, so the marker needs only the date.
+    if(part?.firstElementChild?.matches('h2,h3'))marker.textContent=marker.dataset.date
+    const routes=item.assets.filter(isRoute).map(asset=>routeFigure(asset,asset.title||item.title,focusRoute))
+    article.append(marker,...nodes,...routes)
   }
   if(d.passages.length)article.prepend(itemIndex(article,passagesById,words,id=>reading.jump(id)))
   host.replaceChildren(article)

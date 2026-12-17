@@ -1,6 +1,6 @@
 # STAC Collection Viewer
 
-Browse static STAC Collections and their Items on a map and timeline. Each Collection reads as its description followed by its Items' descriptions in date order. No custom metadata fields are required.
+Browse static STAC Collections and their Items on a map and timeline. Each Collection reads as its description followed by its Items' descriptions in the Collection's link order. No custom metadata fields are required.
 
 ## Run locally
 
@@ -65,7 +65,7 @@ A Catalog can link to `collections.json` with `rel="data"`. A Collection can lin
 
 ## Reader text
 
-A Collection's page reads as its `description`, followed by each of its Items in date order, with undated Items last. Each Item shows its title and date, its `description`, its images (under the description's opening heading when it has one), and a button for each route. Descriptions are Markdown, as in STAC. The viewer sanitizes them and resolves relative links against the Collection or Item.
+A Collection's page reads as its `description`, followed by each of its Items in the order of its `item` links. Each Item shows its title and date, its `description`, its images (under the description's opening heading when it has one), and a button for each route. Descriptions are Markdown, as in STAC. The viewer sanitizes them and resolves relative links against the Collection or Item.
 
 Route assets are GPX tracks and GeoJSON assets with a `track` or `route` role. They load when reached or selected. No data conversion or backend is required.
 

@@ -94,7 +94,7 @@ article img{max-width:100%;display:block;border:9px solid #fffaf0;box-shadow:1px
 #panel{position:relative;z-index:3;background:var(--ink);border-bottom:3px solid #171b16}
 .archive{display:flex;flex-direction:column;min-height:100dvh}
 .archive main,.archive #panel{display:flex;flex:1;flex-direction:column}
-.archive #map{height:auto;max-height:none;min-height:180px;flex:1}
+.archive #map{height:auto;max-height:none;min-height:var(--map-min);flex:1}
 .archive #content:has(#results:empty){display:none}
 #map{
   --full-height:clamp(145px,32svh,440px);
@@ -128,7 +128,7 @@ article img{max-width:100%;display:block;border:9px solid #fffaf0;box-shadow:1px
 .rail i{pointer-events:none;position:absolute;top:20px;bottom:-4px;width:2px;background:#ffecc1;box-shadow:0 0 3px #2e2739}
 .rail i:before{content:'';position:absolute;left:-5px;top:-3px;border:6px solid transparent;border-top:9px solid #ffecc1}
 .archive .bands:not(.item-pins){max-height:clamp(156px,40dvh,480px)}
-.bands{max-height:156px;overflow:auto;scrollbar-width:thin}
+.bands{max-height:156px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .bands button{margin-top:4px;display:block;min-width:2px;padding:4px 0;background:#60654c;color:white;border:none;font-size:12px;border-radius:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bands button.current,.bands button:hover{background:#efa267;color:#171a14}
 /* The ruler and duration tracks share the same horizontal scale. */
@@ -258,6 +258,14 @@ article h2{font:italic bold clamp(27px,3vw,36px)/1.1 Georgia;margin:1.6em 0 .6em
 }
 
 #warnings{color:var(--orange)}
+/* The overview's dark timeline runs to the bottom edge, under the iPhone toolbar and
+   home indicator. Text above it keeps the paper. */
+/* It fills the screen like an app, so it does not bounce: on iOS a bounced page keeps the
+   swipes that should scroll the timeline. */
+html.overview{background:var(--ink);overscroll-behavior-y:none}
+html.overview body{padding-bottom:0}
+html.overview #panel{padding-bottom:env(safe-area-inset-bottom);border-bottom:0}
+html.overview :is(#warnings,#content){background:var(--paper);box-shadow:0 0 0 100vmax var(--paper);clip-path:inset(0 -100vmax)}
 #timeline:not(:has(.rail)){overflow:auto;max-height:32vh;flex-wrap:wrap}
 #timeline button:not(.collection-bar):not(.item-pins button):not(dialog button){color:inherit}
 

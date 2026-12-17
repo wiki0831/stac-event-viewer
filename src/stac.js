@@ -158,7 +158,8 @@ export async function loadCatalog(entry){
   collections.forEach(indexPhotos)
 
   // Items load on demand: a Collection page needs only its own Items. Each Item is one
-  // passage of the Collection's reader, in date order with undated Items last.
+  // passage of the Collection's reader, in the Collection's Item link order: the archive
+  // lists them as the story tells them, which need not be chronological.
   const loading=new Map()
   function loadItems(collection){
     if(!loading.has(collection))loading.set(collection,(async()=>{
@@ -170,11 +171,6 @@ export async function loadCatalog(entry){
         items.push({id:String(doc.id),url,assets,title:p.title||doc.id,description:p.description,
           geometry:doc.geometry,start:p.datetime||p.start_datetime,end:p.datetime||p.end_datetime||p.start_datetime})
       }
-      const time=item=>{
-        const value=Date.parse(item.start)
-        return Number.isFinite(value)?value:Infinity
-      }
-      items.sort((a,b)=>time(a)===time(b)?0:time(a)<time(b)?-1:1)
       collection.items=items
       collection.passages=passageFeatures(items.map(item=>({id:item.id,title:item.title,
         geometry:item.geometry,from:item.start,to:item.end})))

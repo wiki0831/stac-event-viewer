@@ -234,6 +234,9 @@ try{
   assert.equal(await page.locator('article a[href="https://example.org/notes.html"]').count(),1)
   assert.equal(await page.locator('article script,.item-details,#preview-controls').count(),0)
   assert.equal(await page.locator('[data-passage]').count(),2)
+  // A photo the description does not show goes above it, and a heading leaves the marker the date.
+  assert.match(await page.locator('[data-passage="one"] + figure img').getAttribute('src'),/\/north\/cover\.png$/)
+  assert.equal(await page.locator('[data-passage="one"]').innerText(),'JAN 2, 2020')
   // The index names each Item, which the timeline shows only by date.
   assert.equal(await page.locator('.item-index summary').innerText(),'2 items · 1 min read')
   await page.locator('.item-index summary').click()
@@ -489,6 +492,14 @@ try{
   await page.waitForSelector('[data-passage="gauge"][aria-current]')
   await waitForMarkers(1)
   await waitForCenter(11.2)
+  // A photo the description shows inline appears there only.
+  const firstDay=docs['/north/items.geojson'].features[0].properties
+  firstDay.description+='\n\n![The cover](cover.png)'
+  await page.goto(at('collections/north','catalog.json'))
+  await page.waitForSelector('article [data-passage]')
+  assert.equal(await page.locator('article img[src$="/north/cover.png"]').count(),1)
+  assert.equal(await page.locator('article figure img[src$="/north/cover.png"]').count(),0)
+  assert.equal(await page.locator('[data-passage="one"] + div img').getAttribute('alt'),'The cover')
   docs['/catalog.json'].links=[{rel:'data',href:'collections.json'}]
   docs['/collections.json'].collections=Array.from({length:50},(_,i)=>collectionDoc('s'+i,'Story '+i))
   await page.goto(base+'catalog.json')

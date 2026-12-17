@@ -156,6 +156,7 @@ async function render(jump=false){
   }
   document.title=d?d.title+' · '+collectionTitle.textContent:collectionTitle.textContent
   updateNavigation(collections,d)
+  document.documentElement.classList.toggle('overview',!d&&!currentRoute().assets)
   if(gallery.sync(d,jump!==true&&d===selected&&version>0))return
   if(!selected)archiveScroll=timelineRows().scrollTop
   const token=++version
