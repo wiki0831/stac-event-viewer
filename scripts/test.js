@@ -416,16 +416,16 @@ try{
   await swipe(280,220,260,220)
   // A mostly vertical drag does not change the asset. Upward does nothing.
   await swipe(280,370,220,220)
-  assert.equal(await counter.innerText(),'1 / 2')
+  assert.equal(await counter.innerText(),'001 / 002')
   // A swipe slides the image out before the next one shows, so wait for the count.
   const counted=text=>page.waitForFunction(t=>document.querySelector('dialog nav span').textContent===t,text)
   await swipe(280,220,90,230)
-  await counted('2 / 2')
+  await counted('002 / 002')
   // The address names the open asset.
   const swipedTo=new URL(page.url()).searchParams.get('asset')
   assert(swipedTo)
   await swipe(90,230,280,220)
-  await counted('1 / 2')
+  await counted('001 / 002')
   assert.notEqual(new URL(page.url()).searchParams.get('asset'),swipedTo)
   // A short pull down springs back. A longer one closes the preview.
   await swipe(200,300,200,360)
@@ -441,7 +441,7 @@ try{
   // The link reopens the asset, and closing drops it from the address.
   await page.reload()
   await page.waitForSelector('#gallery dialog[open]')
-  assert.equal(await counter.innerText(),'1 / 2')
+  assert.equal(await counter.innerText(),'001 / 002')
   await page.keyboard.press('Escape')
   // The dialog's close event, which clears the address, fires after the key.
   await page.waitForFunction(()=>!new URLSearchParams(location.search).has('asset'))

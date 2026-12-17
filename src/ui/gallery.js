@@ -107,7 +107,9 @@ export function setupGallery(collections,navigate){
       a.textContent='Read in '+link.collection.title
       return a
     }))
-    dialog.querySelector('nav span').textContent=(index+1)+' / '+assets.length
+    // Both numbers keep the same width, at least 3 digits, so the count never shifts.
+    const digits=Math.max(3,String(assets.length).length),pad=n=>String(n).padStart(digits,'0')
+    dialog.querySelector('nav span').textContent=pad(index+1)+' / '+pad(assets.length)
     if(!dialog.open){
       dialog.show()
       viewing(true)
