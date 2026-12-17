@@ -242,10 +242,10 @@ try{
   assert.equal(await page.locator('article script').count(),0)
   assert.equal(await page.locator('[data-passage]').count(),2)
   // An image asset the description does not show goes above it, and a heading leaves the marker the date.
-  assert.match(await page.locator('[data-passage="one"] + .properties + figure img').getAttribute('src'),/\/north\/cover\.png$/)
+  assert.match(await page.locator('[data-passage="one"] + figure img').getAttribute('src'),/\/north\/cover\.png$/)
   // A story image's View previews it over the story, which stays on screen and in the address.
   // Asset shows it among the Collection's assets.
-  const storyImage=page.locator('[data-passage="one"] + .properties + figure .print-actions a')
+  const storyImage=page.locator('[data-passage="one"] + figure .print-actions a')
   await storyImage.last().click()
   await page.waitForSelector('#asset-viewer[open]')
   assert.equal(path(),'/collections/north/items/one')
@@ -520,7 +520,9 @@ try{
   assert(await page.locator('#map').isVisible())
   await page.waitForFunction(()=>window.viewer.map.getZoom()===8&&Math.abs(window.viewer.map.getCenter().lng-11)<1e-6)
   assert.equal(await page.locator('article strong').innerText(),'rainfall')
-  assert.equal(await page.locator('article a').getAttribute('href'),'https://example.org/rain/notes.html')
+  assert.equal(await page.locator('article a:not(.properties a)').getAttribute('href'),'https://example.org/rain/notes.html')
+  // A data file the story cannot show is linked from the Item's Metadata.
+  assert.equal(await page.locator('[data-passage="gauge"] + .properties a').getAttribute('href'),'https://example.org/rain/rain.tif')
   assert.match(await page.locator('article').innerText(),/Station A/i)
   await page.goto(at('collections/missing','rain/collection.json'))
   await page.waitForSelector('.collection-bar')
@@ -566,7 +568,7 @@ try{
   await page.waitForSelector('article [data-passage]')
   assert.equal(await page.locator('article img[src$="/north/cover.png"]').count(),1)
   assert.equal(await page.locator('article figure img[src$="/north/cover.png"]').count(),0)
-  assert.equal(await page.locator('[data-passage="one"] + .properties + div img').getAttribute('alt'),'The cover')
+  assert.equal(await page.locator('[data-passage="one"] + div img').getAttribute('alt'),'The cover')
   docs['/catalog.json'].links=[{rel:'data',href:'collections'}]
   docs['/collections'].collections=Array.from({length:50},(_,i)=>collectionDoc('s'+i,'Story '+i))
   await page.goto(base+'catalog.json')

@@ -303,10 +303,19 @@ article h2{font:italic bold clamp(27px,3vw,36px)/1.1 var(--font-serif);margin:1.
 .properties{margin:0 0 1em;font:var(--text-md) var(--font-mono)}
 .properties summary{cursor:pointer;color:var(--muted);border-radius:var(--radius)}
 .properties summary:hover{color:var(--orange)}
-.properties dl{display:grid;grid-template-columns:minmax(8em,max-content) 1fr;gap:4px 16px;margin:8px 0 0;padding:8px 0;border-block:1px solid var(--line)}
+/* Long metadata scrolls inside its own box. A rule separates each field from the next. */
+.properties dl{display:grid;grid-template-columns:minmax(8em,35%) minmax(0,1fr);gap:0 16px;margin:8px 0 0;padding:0;border-block:1px solid var(--line);max-height:min(24em,50vh);overflow:auto;overscroll-behavior:contain}
 .properties dt{color:var(--muted);overflow-wrap:anywhere}
 .properties dd{margin:0;min-width:0;overflow-wrap:anywhere}
-.properties pre{margin:0;max-height:16em;overflow:auto;font:inherit;white-space:pre-wrap}
+.properties :is(dt,dd){padding:6px 0}
+.properties :is(dd+dt,dd+dt+dd){border-top:1px dashed var(--line)}
+.properties ul{margin:0;padding:0;list-style:none}
+/* On a phone each key sits above its value, so long flattened keys keep the value readable. */
+@media(max-width:740px){
+  .properties dl{display:block}
+  .properties dd{padding-top:0}
+  .properties dd+dt+dd{border-top:none}
+}
 .item-index{border-block:1px solid var(--line);padding:12px 0;margin:24px 0;font:bold var(--text-md) var(--font-mono)}
 .item-index summary{cursor:pointer;border-radius:var(--radius)}
 .item-index summary,.item-index>.read-time{color:var(--orange)}
@@ -358,6 +367,20 @@ article h2{font:italic bold clamp(27px,3vw,36px)/1.1 var(--font-serif);margin:1.
 /* Item ticks line up with the centers of equally spaced stops. */
 .item-scroll .ruler{--year:var(--step);background-position:calc(var(--step)/2) bottom,left bottom}
 .item-scroll .ruler span{white-space:nowrap}
+/* A Collection without Items: its temporal extent as a Collections view duration tape, on a whole-year scale. */
+.extent-span .ruler{--year:inherit;background-position:left bottom}
+.extent-span .duration{display:block;height:14px;margin-top:4px}
+/* The interval's ends, drawn on the tape as on an Item's interval pin. */
+.extent-span .duration span{
+  position:absolute;z-index:1;top:50%;height:2px;transform:translateY(-50%);
+  left:calc(var(--from) + 8px);right:calc(100% - var(--to) + 8px);background:var(--label-text)
+}
+.extent-span .duration span::before,.extent-span .duration span::after{
+  content:"";position:absolute;top:50%;transform:translateY(-50%);
+  width:9px;height:9px;border-radius:50%;background:inherit
+}
+.extent-span .duration span::before{left:-4px}
+.extent-span .duration span::after{right:-4px}
 .item-scroll input{left:calc(var(--step)/2 - 8px);width:calc(100% - var(--step) + 16px)}
 .item-scroll .item-pins{touch-action:pan-x pan-y}
 

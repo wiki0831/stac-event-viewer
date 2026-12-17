@@ -23,6 +23,15 @@ function pointIndex(geometry,coordinates){
 
 const locations=d=>d.passages.filter(f=>f.geometry)
 
+// The Collection's spatial extent as a polygon, for a Collection with no located Items.
+function extentBox(d){
+  const b=d.source.doc.extent?.spatial?.bbox?.[0]
+  if(b?.length!==4&&b?.length!==6)return
+  const [w,s,e,n]=b.length===6?[b[0],b[1],b[3],b[4]]:b
+  if(![w,s,e,n].every(Number.isFinite))return
+  return {type:'Polygon',coordinates:[[[w,s],[e,s],[e,n],[w,n],[w,s]]]}
+}
+
 // items: catalog Items for the overview. visit(href) opens a link, jump(id) selects a passage.
 export function setupMap(options){
   ({items,visit,jump}=options)
@@ -258,7 +267,7 @@ export function setCollection(d){
   pointFocus=null
   shown=null
   const stops=d?locations(d).map(f=>f.geometry):[]
-  extent=stops.length>1?{type:'GeometryCollection',geometries:stops}:stops[0]
+  extent=stops.length>1?{type:'GeometryCollection',geometries:stops}:stops[0]||(d&&extentBox(d))
   follow.hidden=!d||(!stops.length&&!d.items.some(item=>item.assets.some(isRoute)))
   setFollowing(true)
   status.textContent=''
@@ -281,7 +290,8 @@ export async function drawView(){
       overview()
       return true
     }
-    const features=mapFeatures(collection)
+    let features=mapFeatures(collection)
+    if(!features.length&&extent)features=[{type:'Feature',geometry:extent,properties:markerColors(collection)}]
     map.setFilter('active-item',['==','ref',''])
     map.getSource('items').setData({...empty,features})
     draw(empty,false)

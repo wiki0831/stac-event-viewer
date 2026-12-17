@@ -195,9 +195,9 @@ export async function loadCatalog(entry){
       const items=[]
       for await(const row of children(collection.source,true,warnings,requests)){
         if(row.doc.type!=='Feature')continue
-        const {doc,url,assets}=row
+        const {doc,url,assets,links}=row
         const p=doc.properties||{}
-        items.push({id:String(doc.id),url,assets,title:p.title||doc.id,description:p.description,properties:p,
+        items.push({id:String(doc.id),url,doc,assets,links,title:p.title||doc.id,description:p.description,properties:p,
           geometry:doc.geometry,start:p.datetime||p.start_datetime,end:p.datetime||p.end_datetime||p.start_datetime})
       }
       collection.items=items

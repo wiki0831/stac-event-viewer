@@ -29,21 +29,38 @@ function markdownPart(text,base){
   return part
 }
 
-// A collapsed list of metadata fields, shown beside a title. Nested values show as JSON.
+const isEmpty=value=>value==null||value===''
+
+// Nested values become one row per leaf, keyed by its path, such as providers[0].name.
+// A list of plain values stays one row.
+function flatten(entries,prefix=''){
+  return entries.flatMap(([key,value])=>{
+    if(isEmpty(value))return []
+    if(value instanceof Node||typeof value!=='object')return [[prefix+key,value]]
+    if(Array.isArray(value)){
+      if(value.every(v=>isEmpty(v)||typeof v!=='object')){
+        const values=value.filter(v=>!isEmpty(v))
+        return values.length?[[prefix+key,values.join(', ')]]:[]
+      }
+      return flatten(value.map((v,i)=>['['+i+']',v]),prefix+key)
+    }
+    return flatten(Object.entries(value),prefix+key+'.')
+  })
+}
+
+// A collapsed list of metadata fields, shown beside a title. The summary counts the top-level fields.
 function propertyList(fields){
-  const entries=Object.entries(fields).filter(([,value])=>value!=null&&value!=='')
-  if(!entries.length)return []
+  const entries=Object.entries(fields).filter(([,value])=>!isEmpty(value))
+  const rows=flatten(entries)
+  if(!rows.length)return []
   const details=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('dl')
   details.className='properties'
-  summary.textContent='Details · '+entries.length
-  for(const [key,value] of entries){
+  summary.textContent='Metadata · '+entries.length
+  for(const [key,value] of rows){
     const term=document.createElement('dt'),definition=document.createElement('dd')
     term.textContent=key
-    if(typeof value==='object'){
-      const pre=document.createElement('pre')
-      pre.textContent=JSON.stringify(value,null,1)
-      definition.append(pre)
-    }else definition.textContent=String(value)
+    if(value instanceof Node)definition.append(value)
+    else definition.textContent=String(value)
     list.append(term,definition)
   }
   details.append(summary,list)
@@ -51,6 +68,34 @@ function propertyList(fields){
 }
 
 const omit=(doc,keys)=>Object.fromEntries(Object.entries(doc).filter(([key])=>!keys.includes(key)))
+
+// Link relations the viewer follows or draws itself. Metadata lists the others.
+const followed=new Set(['self','root','parent','child','item','items','collection','data','next','prev','preview'])
+
+// Links and assets the story does not show, as a list of links for Metadata.
+function linkList(refs,name){
+  const list=document.createElement('ul')
+  for(const ref of refs){
+    if(!/^https?:$/.test(new URL(ref.href).protocol))continue
+    const entry=document.createElement('li'),a=document.createElement('a')
+    a.href=ref.href
+    a.target='_blank'
+    a.rel='noopener'
+    a.textContent=name(ref)
+    entry.append(a)
+    if(ref.type)entry.append(' · '+ref.type.split(';')[0])
+    list.append(entry)
+  }
+  return list.children.length?list:null
+}
+const assetName=asset=>asset.title||asset.key
+const linkName=link=>link.title?link.rel+' · '+link.title:link.rel
+// Values the story does not render, for Metadata: images, routes, dates, extents and links it follows are shown elsewhere.
+const unrendered=(fields,assets,links)=>({
+  ...fields,
+  assets:linkList(assets.filter(asset=>asset.kind!=='image'&&!isRoute(asset)),assetName),
+  links:linkList(links.filter(link=>!followed.has(link.rel)),linkName)
+})
 
 function passageMarker(passage){
   const marker=document.createElement('div')
@@ -180,17 +225,23 @@ export function renderCollection(d,host,map){
     return {part,nodes:part?[...figures,part]:figures}
   }
   // The Collection's description and its own images introduce the Items.
-  article.append(...propertyList(omit(d.source.doc,['type','id','stac_version','title','description','links','assets'])),
-    ...section(d.source.doc.description,d.url,imageAssets.get(undefined)).nodes)
+  // The Collection's Metadata sits under its title and dates, as an Item's does under its marker.
+  const metadata=propertyList(unrendered(
+    omit(d.source.doc,['type','id','stac_version','title','description','links','assets','extent','color']),
+    d.source.assets,d.source.links))
+  article.append(...section(d.source.doc.description,d.url,imageAssets.get(undefined)).nodes)
   for(const item of d.items){
     const marker=passageMarker(passagesById.get(item.id))
     const {part,nodes}=section(item.description,item.url,imageAssets.get(item))
     // A description that opens with its own heading names the Item, so the marker needs only the date.
     if(part?.firstElementChild?.matches('h2,h3'))marker.textContent=marker.dataset.date
     const routes=item.assets.filter(isRoute).map(asset=>routeFigure(asset,asset.title||item.title,focusRoute))
-    article.append(marker,...propertyList(omit(item.properties,['title','description'])),...nodes,...routes)
+    const fields={...omit(item.properties,['title','description','datetime','start_datetime','end_datetime']),
+      ...omit(item.doc,['type','stac_version','id','geometry','bbox','properties','links','assets','collection'])}
+    article.append(marker,...propertyList(unrendered(fields,item.assets,item.links)),...nodes,...routes)
   }
   if(d.passages.length)article.prepend(itemIndex(article,passagesById,words,id=>reading.jump(id)))
+  article.prepend(...metadata)
   host.replaceChildren(article)
   const reading=reader(article,passagesById,map.showPassage,()=>{
     latest=null

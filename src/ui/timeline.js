@@ -189,12 +189,34 @@ function passageTimeline(host,collection,jump){
   }}
 }
 
+// A Collection with no Items still has a temporal extent. Draw it like a Collections view row:
+// a duration tape on a whole-year scale, with its first and last month at its ends.
+function extentTimeline(host,collection){
+  const from=month(collection.start),to=month(collection.end===null?today():collection.end||collection.start,true)
+  const min=Math.floor(from/12)*12,max=Math.floor(to/12)*12+11,length=max-min+1
+  const percent=n=>n*100/length+'%'
+  host.innerHTML=`<div class="item-scroll"><div class="rail extent-span">
+    <div class="ruler"><span></span><span></span></div>
+    <div class="duration"><span></span></div></div></div>`
+  const rail=host.querySelector('.rail')
+  applyColor(rail,displayColor(collection))
+  rail.style.setProperty('--year',percent(12))
+  rail.style.setProperty('--from',percent(from-min))
+  rail.style.setProperty('--to',percent(to+1-min))
+  const [first,last]=rail.querySelectorAll('.ruler span')
+  first.textContent=label(from)
+  first.style.left=percent(from-min)
+  last.textContent=collection.end===null?'Present':label(to)
+  last.style.right=percent(max-to)
+}
+
 // Draw the timeline for one Collection's passages, or for every Collection and Item.
 // open(collection,item) opens a link and jump(id) selects a passage.
 // Returns {selectPassage,disconnect}, or undefined when there is no rail.
 export function timeline(host,{collections,selected,items,sorter,open,jump}){
   if(selected){
     if(selected.passages.length)return passageTimeline(host,selected,jump)
+    if(selected.start)return extentTimeline(host,selected)
     host.textContent=period(selected)
     return
   }
