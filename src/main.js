@@ -7,7 +7,8 @@ import {mapDivider} from './ui/map-divider.js'
 import {timelineSort} from './ui/timeline-sort.js'
 import {timeline} from './ui/timeline.js'
 import {setupGallery} from './ui/gallery.js'
-import {catalogURL,setupNavigation,currentCollection,currentRoute,collectionLink,updateNavigation} from './ui/navigation.js'
+import {setupViewer} from './ui/viewer.js'
+import {catalogURL,setupNavigation,currentCollection,currentRoute,collectionLink,routeLink,updateNavigation} from './ui/navigation.js'
 import * as mapView from './ui/map-view.js'
 
 // scripts/test.js imports the live map binding.
@@ -16,7 +17,7 @@ export {map} from './ui/map-view.js'
 const panel=$('#panel'),results=$('#results'),header=$('header'),warnings=$('#warnings'),detail=$('#detail')
 const timelineHost=$('#timeline'),collectionTitle=$('#collection-title'),readerView=$('main')
 // Catalog state.
-let catalog,collections=[],items=[],gallery,sorter,visit
+let catalog,collections=[],items=[],gallery,viewer,sorter,visit
 // Set when the first Collection loads, with the Markdown parser and sanitizer it needs for descriptions.
 let renderCollection
 const cache=new Map()
@@ -50,7 +51,8 @@ async function load(){
     updateNavigation(collections,selected)
   })
   showCatalog(catalog.root)
-  gallery=setupGallery(collections,(path,jump)=>visit(path,jump))
+  viewer=setupViewer((path,jump)=>visit(path,jump))
+  gallery=setupGallery(collections,(path,jump)=>visit(path,jump),viewer)
   mapView.setupMap({items,visit:href=>visit(href),jump:id=>reading?.jump(id)})
 }
 
@@ -77,6 +79,22 @@ const mapCallbacks={
     mapView.showWholeCollection()
   },
   showRoute:mapView.showRoute,
+  // A story image links into the Collection's Asset view: to its tile, or with view, to the
+  // preview, named as the Asset view names it.
+  assetLink(asset,view){
+    const url=new URL(routeLink({collection:selected,assets:true}),location.href)
+    if(view){
+      if(asset.item)url.searchParams.set('item',asset.item.id)
+      url.searchParams.set('asset',asset.key||asset.href)
+    }
+    return url.pathname+url.search
+  },
+  // The Asset view reads readAsset from history state and scrolls to that tile.
+  showAsset(asset){
+    visit(mapCallbacks.assetLink(asset,false))
+    history.replaceState({...history.state,readAsset:{href:asset.href}},'')
+  },
+  viewAssets:(assets,index)=>viewer.open(assets,index),
 }
 
 function showTimeline(){

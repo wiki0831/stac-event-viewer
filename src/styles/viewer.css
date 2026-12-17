@@ -1,0 +1,102 @@
+/* The preview fills the screen and puts the image first. Reading happens in the reader:
+   one bar along the bottom names the asset and links there. */
+#asset-viewer{
+  --bar:calc(env(safe-area-inset-top) + 52px);
+  width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;
+  background:var(--ink-deepest);color:var(--on-ink);border:0;border-radius:0;overscroll-behavior:contain;
+  touch-action:pinch-zoom
+}
+#asset-viewer[open]{display:grid;grid-template:minmax(0,1fr) auto auto / minmax(0,1fr);padding-top:var(--bar)}
+/* No backdrop: the preview covers the page, so pulling it down uncovers the page untinted.
+   Safari on iPhone also keeps its status bar color under a backdrop, as under any dimming layer. */
+#asset-viewer::backdrop{display:none}
+.asset-view{position:relative;grid-column:1/-1;min-height:0;overflow:hidden}
+/* A located asset gets a small square map at the right of its caption. */
+#asset-viewer .asset-mini{
+  position:relative;grid-column:2;grid-row:1/span 3;align-self:center;width:88px;aspect-ratio:1;overflow:hidden;
+  border:2px solid var(--cream);border-radius:var(--radius)
+}
+#asset-viewer .asset-mini button{position:relative;display:block;width:100%;height:100%;padding:0;border:0;border-radius:0;background:var(--paper-shade);overflow:hidden;cursor:zoom-in}
+#asset-viewer .asset-mini button[aria-pressed=true]{cursor:zoom-out}
+#asset-viewer .asset-mini button:focus-visible{outline:3px solid var(--highlight);outline-offset:-3px}
+#asset-viewer .asset-mini:has(button:focus-visible){border-color:var(--highlight)}
+@media(hover:hover){
+ #asset-viewer .asset-mini:hover{border-color:var(--highlight)}
+}
+/* Matches the main map's attribution, which is set in a sans-serif. */
+.mini-credit{position:absolute;right:0;bottom:0;padding:1px 4px;background:#fff6dee6;color:var(--ink);font:9px/1.3 system-ui,sans-serif}
+/* Muted like the main map. */
+.mini-tiles{position:absolute;inset:0;filter:saturate(.43) contrast(.94)}
+.mini-tiles img{position:absolute;left:0;top:0;width:256px;height:256px;max-width:none}
+.asset-mini svg{pointer-events:none;position:absolute;inset:0;width:100%;height:100%}
+#asset-viewer .asset-view>:is(img,.preview-unavailable){width:100%;height:100%}
+#asset-viewer .asset-view>img{display:block;object-fit:contain;will-change:transform}
+/* The neighbors sit one width to each side. viewer.js moves all three together. */
+#asset-viewer .asset-side{position:absolute;inset:0;pointer-events:none}
+#asset-viewer .asset-side:not([src]){visibility:hidden}
+#asset-viewer .preview-unavailable{display:grid;place-items:center;color:var(--on-ink)}
+#asset-viewer.unavailable .asset-view>img:not(.asset-side),#asset-viewer:not(.unavailable) .preview-unavailable{display:none}
+/* The caption mirrors a reader passage: label, heading, then where to read it.
+   site.css styles the label together with the reader's passage labels. */
+.asset-caption{min-width:0;padding:10px max(16px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-bottom));display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:2px 16px}
+.asset-caption>:not(.asset-mini){grid-column:1}
+#asset-viewer .asset-location{margin:0;color:var(--on-ink-muted)}
+#asset-viewer .asset-event{margin:0;min-width:0;font:italic bold var(--text-base)/1.3 var(--font-serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Read links look like the tiles' Read button, outlined to stand on the caption. */
+#asset-collections{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#asset-collections a{
+  display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:6px 12px 6px 8px;
+  border:1px solid var(--ink-border);border-radius:var(--radius);color:var(--on-ink);font:bold var(--text-sm) var(--font-mono);text-decoration:none
+}
+#asset-collections svg{flex:none;width:18px;height:18px}
+@media(hover:hover){
+ #asset-collections a:hover{background:var(--orange);border-color:var(--orange)}
+}
+/* The count sits centered between the image and its caption. */
+#asset-viewer .asset-count{margin:0;padding:10px 16px 0;text-align:center;color:var(--on-ink-muted);font:var(--text-md) var(--font-mono)}
+/* Previous and Next: a full-height zone at each side of the image, the same width for every
+   image, with a chevron on hover. Touch screens swipe instead, so the zones need a mouse. */
+#asset-viewer .asset-step{display:none}
+@media(hover:hover) and (pointer:fine){
+ #asset-viewer:not(.single) .asset-step{
+  display:grid;place-items:center;position:absolute;z-index:1;top:0;bottom:0;width:clamp(64px,12vw,160px);
+  padding:0;border:0;border-radius:0;background:none;color:var(--on-ink);opacity:0;transition:opacity .15s;outline-offset:-3px
+ }
+ #asset-viewer #previous{left:0}
+ #asset-viewer #next{right:0}
+ #asset-viewer .asset-step::before{content:"";width:18px;height:18px;border:solid currentColor;border-width:0 3px 3px 0;filter:drop-shadow(0 1px 2px #000);transform:rotate(135deg)}
+ #asset-viewer #next::before{transform:rotate(-45deg)}
+ #asset-viewer .asset-view:hover .asset-step{opacity:.55}
+ #asset-viewer .asset-step:is(:hover,:focus-visible){opacity:1}
+ #asset-viewer #previous:is(:hover,:focus-visible){background:linear-gradient(to left,transparent,#0007)}
+ #asset-viewer #next:is(:hover,:focus-visible){background:linear-gradient(to right,transparent,#0007)}
+}
+/* The top bar for Close is fixed to the top edge, like the page header: Safari on iPhone colors
+   its status bar from such a bar, so the bar, the status bar and the preview are one dark green.
+   It moves with the preview when pulled down, which hands the status bar back to the header. */
+#asset-viewer form{
+  position:fixed;top:0;left:0;right:0;z-index:2;height:var(--bar);display:flex;align-items:center;justify-content:flex-end;
+  padding:env(safe-area-inset-top) max(12px,env(safe-area-inset-right)) 0 12px;background:var(--ink-deepest)
+}
+/* The shared control, on ink. */
+#asset-viewer form button{border-color:var(--ink-border);background:var(--ink-deep)}
+@media(hover:hover){
+ #asset-viewer form button:hover{background:var(--ink-hover);color:var(--on-ink)}
+}
+/* The viewer opens with focus on itself, so Close shows no focus ring until the keyboard reaches it. */
+#asset-viewer:focus{outline:0}
+html.viewing-asset{overflow:hidden}
+@media(max-width:740px){
+ #asset-viewer .asset-mini{width:84px}
+ #asset-viewer form button{font-size:var(--text-xs);padding:8px}
+}
+/* Touch screens close the preview by pulling it down, so Close becomes a downward chevron that
+   suggests the swipe. It still closes on tap. */
+@media(pointer:coarse){
+ #asset-viewer{--bar:calc(env(safe-area-inset-top) + 36px)}
+ #asset-viewer form{justify-content:center}
+ #asset-viewer form button{width:96px;height:28px;padding:0;border:0;background:none}
+ #asset-viewer form button span{display:none}
+ #asset-viewer form button::before{content:"";display:block;width:32px;height:10px;margin:auto;opacity:.6;background:var(--on-ink);
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 10'%3E%3Cpath d='M2 2l14 6 14-6' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+}

@@ -74,7 +74,8 @@ export function mapDivider(panel,map,controls,bar){
   bar.onpointermove=e=>{
     if(drag?.id!==e.pointerId)return
     const delta=e.clientY-drag.y
-    if(Math.abs(delta)<4&&!drag.moved)return
+    // A finger drifts during a tap, so it must move further than a mouse before it drags.
+    if(Math.abs(delta)<(e.pointerType==='mouse'?4:10)&&!drag.moved)return
     drag.moved=true
     resize(drag.height+delta)
   }

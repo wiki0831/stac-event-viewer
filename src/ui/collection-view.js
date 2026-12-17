@@ -3,6 +3,7 @@ import purify from 'dompurify'
 import {resolveHref,loadRoute,isRoute} from '../stac.js'
 import {passageDate} from '../dates.js'
 import {reader,atCollectionTitle} from './reader.js'
+import {actionBar} from './asset-actions.js'
 
 const sanitizeOptions={USE_PROFILES:{html:true},FORBID_TAGS:['style','form','input','button'],FORBID_ATTR:['style','id','class','srcset']}
 
@@ -61,14 +62,34 @@ function passageMarker(passage){
 }
 
 // Asset hrefs are already absolute.
-function assetFigure(asset){
-  const figure=document.createElement('figure'),img=new Image()
-  figure.dataset.asset=asset.href
+// A story image carries the Asset view's actions, as its tile there does: Asset shows it among
+// the Collection's assets, View opens it in the preview over the story. Each keeps a link, so a
+// click into a new tab opens the Asset view.
+function assetActions(asset,map,view){
+  const name=asset.alt||asset.title||asset.key||''
+  return actionBar([
+    {kind:'grid',label:'Asset',href:map.assetLink(asset,false),ariaLabel:'Show among assets: '+name,onclick:()=>map.showAsset(asset)},
+    {kind:'enlarge',label:'View',href:map.assetLink(asset,true),ariaLabel:'View '+name,onclick:()=>view(asset)}
+  ])
+}
+// The image and its actions in holder. Until the image loads the holder has no width, so the
+// actions wait for it rather than squeeze into a sliver.
+function withActions(holder,img,asset,map,view){
+  holder.className='story-asset'
+  holder.dataset.asset=asset.href
+  holder.append(img,assetActions(asset,map,view))
+  const loaded=()=>holder.classList.add('loaded')
+  if(img.complete&&img.naturalWidth)loaded()
+  else img.addEventListener('load',loaded,{once:true})
+  return holder
+}
+
+function assetFigure(asset,map,view){
+  const img=new Image()
   img.alt=asset.alt??asset.title??asset.key??''
   img.loading='lazy'
   img.src=asset.href
-  figure.append(img)
-  return figure
+  return withActions(document.createElement('figure'),img,asset,map,view)
 }
 
 function routeFigure(asset,title,focusRoute){
@@ -117,6 +138,8 @@ function itemIndex(article,passagesById,words,jump){
 // Render a loaded collection into host and track the passage being read.
 // The map callbacks: ready() resolves when routes can be drawn, following() reads the Follow
 // control, showPassage(feature,explicit), showWholeCollection() and showRoute(data,{manual,title}).
+// assetLink(asset,view) links a story image into the Asset view and showAsset(asset) goes there.
+// viewAssets(assets,index) opens the preview over the story.
 export function renderCollection(d,host,map){
   const article=document.createElement('article')
   const passagesById=new Map(d.passages.map(passage=>[passage.id,passage]))
@@ -132,10 +155,28 @@ export function renderCollection(d,host,map){
     imageAssets.get(asset.item).push(asset)
   }
   // An image asset the description shows inline appears only there. The others go above the description.
+  const assetsByHref=new Map(d.imageAssets.map(asset=>[asset.href,asset]))
+  // View steps through the story's images in the order they appear.
+  function view(asset){
+    const hrefs=[...new Set([...article.querySelectorAll('.story-asset')].map(el=>el.dataset.asset))]
+    map.viewAssets(hrefs.map(href=>{
+      const asset=assetsByHref.get(href)
+      return {...asset,links:[{collection:d,item:asset.item}]}
+    }),Math.max(0,hrefs.indexOf(asset.href)))
+  }
   function section(markdown,base,assets=[]){
     const part=markdown?text(markdown,base):null
-    const inline=new Set(Array.from(part?.querySelectorAll('img[data-asset]')??[],img=>img.dataset.asset))
-    const figures=assets.filter(asset=>!inline.has(asset.href)).map(assetFigure)
+    const inlineImages=Array.from(part?.querySelectorAll('img[data-asset]')??[])
+    // An image the description shows that is one of the catalog's assets gets the actions too.
+    for(const img of inlineImages){
+      const asset=assetsByHref.get(img.dataset.asset)
+      if(!asset)continue
+      const wrap=document.createElement('span')
+      img.replaceWith(wrap)
+      withActions(wrap,img,asset,map,view)
+    }
+    const inline=new Set(inlineImages.map(img=>img.dataset.asset))
+    const figures=assets.filter(asset=>!inline.has(asset.href)).map(asset=>assetFigure(asset,map,view))
     return {part,nodes:part?[...figures,part]:figures}
   }
   // The Collection's description and its own images introduce the Items.

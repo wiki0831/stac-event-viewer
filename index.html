@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content=""><meta name="theme-color" content="#f4ecd8"><meta name="stac-catalog" content="./catalog.json"><link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin><title>STAC Collection Viewer</title></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content=""><meta name="stac-catalog" content="./catalog.json"><link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin><title>STAC Collection Viewer</title></head>
 <body>
 <header><div class="wrap"><a data-archive id="collection-title"></a>
 <div class="browse-controls">
@@ -9,12 +9,14 @@
 <aside id="warnings" class="wrap" role="status"></aside>
 <section hidden id="gallery" class="wrap" aria-label="Asset">
 <div id="asset-grid" class="strip"></div>
-<dialog aria-label="Asset preview" aria-modal="true" autofocus><form method="dialog"><button>Close ×</button></form>
-<div class="asset-view"><img alt=""><div class="preview-unavailable" role="status">Preview unavailable</div></div>
-<div class="asset-caption"><p class="asset-location" hidden></p><p class="asset-title"></p><div id="asset-collections"></div>
-<div class="asset-mini" hidden><button aria-pressed="false"></button><a class="mini-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div></div>
-<nav><button id="previous" aria-label="Previous">← Prev</button><span></span><button id="next">Next →</button></nav></dialog>
 </section>
+<dialog id="asset-viewer" aria-label="Asset preview" autofocus><form method="dialog"><button aria-label="Close"><span>Close ×</span></button></form>
+<div class="asset-view"><img alt=""><div class="preview-unavailable" role="status">Preview unavailable</div>
+<button class="asset-step" id="previous" aria-label="Previous"></button><button class="asset-step" id="next" aria-label="Next"></button></div>
+<p class="asset-count"></p>
+<div class="asset-caption"><p class="asset-location" hidden></p><p class="asset-event" hidden></p><div id="asset-collections"></div>
+<div class="asset-mini" hidden><button aria-pressed="false"></button><a class="mini-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div></div>
+</dialog>
 <main>
 <section id="panel" aria-label="Map and timeline">
 <div id="map"></div>

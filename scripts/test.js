@@ -236,13 +236,29 @@ try{
   await checkCollectionNav()
   assert.equal(requests.filter(p=>p==='/collections/north/items').length,1)
   assert(!requests.includes('/north/one.json'))
-  assert.equal(await page.locator('article a').first().getAttribute('href'),'https://example.org/source.html')
+  assert.equal(await page.locator('article a:not(.print-actions a)').first().getAttribute('href'),'https://example.org/source.html')
   // A reference link resolves even though its definition ends the file, after other passages.
   assert.equal(await page.locator('article a[href="https://example.org/notes.html"]').count(),1)
   assert.equal(await page.locator('article script').count(),0)
   assert.equal(await page.locator('[data-passage]').count(),2)
   // An image asset the description does not show goes above it, and a heading leaves the marker the date.
   assert.match(await page.locator('[data-passage="one"] + .properties + figure img').getAttribute('src'),/\/north\/cover\.png$/)
+  // A story image's View previews it over the story, which stays on screen and in the address.
+  // Asset shows it among the Collection's assets.
+  const storyImage=page.locator('[data-passage="one"] + .properties + figure .print-actions a')
+  await storyImage.last().click()
+  await page.waitForSelector('#asset-viewer[open]')
+  assert.equal(path(),'/collections/north/items/one')
+  assert(await page.locator('main article').isVisible())
+  assert.match(await page.locator('#asset-viewer .asset-view img').first().getAttribute('src'),/\/north\/cover\.png$/)
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('#asset-viewer[open]',{state:'detached'})
+  assert.equal(path(),'/collections/north/items/one')
+  await storyImage.first().click()
+  await page.waitForSelector('#asset-grid .print')
+  assert.equal(path(),'/collections/north/assets')
+  await page.goBack()
+  await page.waitForSelector('main:not([hidden]) article')
   assert.equal(await page.locator('[data-passage="one"]').innerText(),'JAN 2, 2020')
   // The index names each Item, which the timeline shows only by date.
   assert.equal(await page.locator('.item-index summary').innerText(),'2 items · 1 min read')
@@ -283,16 +299,17 @@ try{
   // from an IntersectionObserver callback, so wait for it.
   await page.waitForSelector('.print img[src]')
   assert.match(await page.locator('.print img').getAttribute('src'),/cover-thumb\.png$/)
-  await page.locator('.print-actions button').click()
+  await page.locator('#asset-grid .print-actions button').click()
   await page.waitForSelector('dialog[open]')
   assert.match(await page.locator('.asset-view>img:not(.asset-side)').getAttribute('src'),/\/cover\.png$/)
   // A located asset shows its Item on a small map beside the preview.
   await page.locator('.asset-mini svg').waitFor()
-  assert.equal(await page.locator('.asset-location').textContent(),'Jan 2, 2020 · First day')
+  assert.equal(await page.locator('.asset-location').textContent(),'Jan 2, 2020')
+  assert.equal(await page.locator('.asset-event').textContent(),'First day')
   await page.locator('.asset-mini button').click()
   assert.equal(await page.locator('.asset-mini button').getAttribute('aria-pressed'),'true')
   await page.keyboard.press('Escape')
-  await page.locator('.print-actions a').click()
+  await page.locator('#asset-grid .print-actions a').click()
   await page.waitForSelector('article')
   assert(await pickerSelect.isEnabled())
   await page.locator('#collection-footer [rel=next]').click()
@@ -406,7 +423,7 @@ try{
   await page.setViewportSize({width:390,height:840})
   const session=await page.context().newCDPSession(page)
   await session.send('Emulation.setTouchEmulationEnabled',{enabled:true})
-  const counter=page.locator('dialog nav span')
+  const counter=page.locator('.asset-count')
   async function swipe(x,y,endX,endY){
     const touch=(type,touchPoints)=>session.send('Input.dispatchTouchEvent',{type,touchPoints})
     await touch('touchStart',[{x,y}])
@@ -418,7 +435,7 @@ try{
   await swipe(280,370,220,220)
   assert.equal(await counter.innerText(),'001 / 002')
   // A swipe slides the image out before the next one shows, so wait for the count.
-  const counted=text=>page.waitForFunction(t=>document.querySelector('dialog nav span').textContent===t,text)
+  const counted=text=>page.waitForFunction(t=>document.querySelector('.asset-count').textContent===t,text)
   await swipe(280,220,90,230)
   await counted('002 / 002')
   // The address names the open asset.
@@ -430,9 +447,9 @@ try{
   // A short pull down springs back. A longer one closes the preview.
   await swipe(200,300,200,360)
   await page.waitForTimeout(300)
-  assert(await page.locator('#gallery dialog[open]').isVisible())
+  assert(await page.locator('#asset-viewer[open]').isVisible())
   await swipe(200,300,190,480)
-  await page.waitForSelector('#gallery dialog[open]',{state:'detached'})
+  await page.waitForSelector('#asset-viewer[open]',{state:'detached'})
   await page.waitForFunction(()=>!new URLSearchParams(location.search).has('asset'))
   await page.locator('#asset-grid button').first().click()
   await session.send('Emulation.setTouchEmulationEnabled',{enabled:false})
@@ -440,7 +457,7 @@ try{
   await page.setViewportSize(desktop)
   // The link reopens the asset, and closing drops it from the address.
   await page.reload()
-  await page.waitForSelector('#gallery dialog[open]')
+  await page.waitForSelector('#asset-viewer[open]')
   assert.equal(await counter.innerText(),'001 / 002')
   await page.keyboard.press('Escape')
   // The dialog's close event, which clears the address, fires after the key.

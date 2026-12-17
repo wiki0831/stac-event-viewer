@@ -16,10 +16,12 @@ export function reader(article,passagesById,activate,showCollection){
   const anchors=Array.from(article.querySelectorAll('[data-passage]'))
   const anchorsById=new Map(anchors.map(anchor=>[anchor.dataset.passage,anchor]))
   let current, jumpY, target
+  // Phones round the scroll position to their device pixels, so it can settle 1px off.
+  const moved=()=>Math.abs(scrollY-jumpY)>1
   // Lazy images above a deep link can expand after the initial scroll.
   // Keep the target aligned only while the reader stays at that scroll position.
   const layout=new ResizeObserver(()=>{
-    if(jumpY===undefined||scrollY!==jumpY||!article.isConnected)return
+    if(jumpY===undefined||moved()||!article.isConnected)return
     scrollToPassage(target)
     jumpY=scrollY
   })
@@ -50,7 +52,7 @@ export function reader(article,passagesById,activate,showCollection){
   }
   function track(){
     if(jumpY!==undefined){
-      if(scrollY===jumpY)return
+      if(!moved())return
       // A layout change can clamp a deep link to the new bottom of a short collection.
       if(jumpY>scrollY && scrollY+innerHeight>=document.documentElement.scrollHeight-1){
         jumpY=scrollY

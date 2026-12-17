@@ -151,6 +151,14 @@ header .wrap{padding:18px 0;justify-content:space-between;gap:24px}
 }
 #detail h2{margin:0 0 8px;overflow-wrap:anywhere}
 article img{max-width:100%;display:block;border:9px solid var(--cream);box-shadow:var(--shadow-print);margin:auto;max-height:76svh}
+/* The frame hugs its image, so the actions bar (styled in gallery.css) sits inside the border. */
+.story-asset{position:relative;display:block;width:fit-content;max-width:100%;margin:auto}
+.story-asset .print-actions{inset:auto 9px 9px}
+/* The actions wait for the image: before it loads the frame is too narrow for them. */
+.story-asset:not(.loaded) .print-actions{display:none}
+@media(hover:hover) and (pointer:fine){
+  .story-asset:is(:hover,:focus-within) .print-actions{opacity:1}
+}
 #panel{--focus:var(--highlight);position:relative;z-index:3;background:var(--ink);border-bottom:3px solid var(--ink-deepest)}
 .archive{display:flex;flex-direction:column;min-height:100dvh}
 .archive main,.archive #panel{display:flex;flex:1;flex-direction:column}
@@ -255,7 +263,7 @@ article img{max-width:100%;display:block;border:9px solid var(--cream);box-shado
   #panel-nav,#collection-header{transition:transform 120ms ease-out,visibility 120ms}
 }
 /* A passage's date label. The asset preview's caption uses the same style. */
-[data-passage],#gallery dialog .asset-location{color:var(--muted);font:bold var(--text-md)/1.5 var(--font-mono);letter-spacing:var(--tracking-caps);text-transform:uppercase}
+[data-passage],#asset-viewer .asset-location{color:var(--muted);font:bold var(--text-md)/1.5 var(--font-mono);letter-spacing:var(--tracking-caps);text-transform:uppercase}
 [data-passage]{margin:2.8em 0 1em;border-top:1px dashed var(--line);padding-top:12px}
 [data-passage][aria-current]{color:var(--orange);border-color:currentColor}
 
@@ -271,7 +279,7 @@ article img{max-width:100%;display:block;border:9px solid var(--cream);box-shado
   .browse-controls{flex-direction:column;gap:4px}
   .collection-picker{border:0}
   .collection-picker strong{line-height:28px}
-  #map{--full-height:clamp(145px,26svh,330px)}
+  #map{--full-height:var(--map-min)}
   #controls{left:8px;top:8px;gap:4px;max-width:calc(100% - 54px)}
   #controls>*{padding:6px 8px;font-size:var(--text-2xs)}
   #timeline{padding:8px 4%;gap:10px}
