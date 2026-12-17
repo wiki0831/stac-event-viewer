@@ -92,7 +92,10 @@ const tileSource={
 }
 const baseLayers=theme=>[
   {id:'paper',type:'background',paint:{'background-color':theme.getPropertyValue('--map-background').trim()}},
-  {id:'tiles',type:'raster',source:'tiles',paint:{'raster-saturation':-0.57,'raster-contrast':-0.06}},
+  // The reader fades the tiles further. Switch at once: the default 300ms transition shows full color first.
+  {id:'tiles',type:'raster',source:'tiles',paint:{
+    'raster-saturation':-0.57,'raster-contrast':-0.06,
+    'raster-saturation-transition':{duration:0},'raster-opacity-transition':{duration:0}}},
 ]
 
 async function init(){
@@ -189,9 +192,11 @@ function mapFeatures(d){
 
 function fit(data){
   if(box.hidden){deferredFit=data;return}
-  const maxZoom=['Polygon','MultiPolygon'].includes(data.type)?18:collection?5.5:13
+  const maxZoom=['Polygon','MultiPolygon'].includes(data.type)?18:collection?8:13
   if(data.type==='Point'){
-    map.jumpTo({center:data.coordinates,zoom:maxZoom})
+    // Glide like fitBounds does, zooming out on the way when the next point is far.
+    if(reducedMotion.matches)map.jumpTo({center:data.coordinates,zoom:maxZoom})
+    else map.flyTo({center:data.coordinates,zoom:maxZoom,maxDuration:1600})
     return
   }
   const area=bounds(data)
@@ -269,6 +274,9 @@ export async function drawView(){
     for(const marker of counts.splice(0))marker.remove()
     // Switching views can change the map size before ResizeObserver runs.
     if(map.getCanvas().clientHeight!==box.clientHeight)resize()
+    // Fade the base map further while reading, so the story and its route stand out.
+    map.setPaintProperty('tiles','raster-saturation',collection?-0.85:-0.57)
+    map.setPaintProperty('tiles','raster-opacity',collection?0.75:1)
     if(!collection){
       overview()
       return true

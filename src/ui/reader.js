@@ -1,9 +1,11 @@
 // Scroll tracking runs on every frame, so look up the fixed page elements once.
 let header,panel,detail
+// Matches site.css: on wide screens the panel sits beside the story, not above it.
+const sideBySide=matchMedia('(min-width:1100px)')
 function readerInset(){
   header??=document.querySelector('header')
   panel??=document.querySelector('#panel')
-  return header.offsetHeight+panel.offsetHeight
+  return header.offsetHeight+(sideBySide.matches?0:panel.offsetHeight)
 }
 function scrollToPassage(element){
   window.scrollBy(0,element.getBoundingClientRect().top-readerInset()-24)

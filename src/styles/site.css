@@ -235,6 +235,14 @@ article img{max-width:100%;display:block;border:9px solid var(--cream);box-shado
 #panel.pinned{position:fixed;top:var(--header-height,0px);left:env(safe-area-inset-left);right:env(safe-area-inset-right);background:transparent;border:0;pointer-events:none}
 #panel.pinned~#content{margin-top:var(--panel-height,0px)}
 #panel.pinned :is(#map,#controls,#timeline,#panel-nav){pointer-events:auto}
+/* On wide screens the map and timeline sit in a column left of the story. reader.js uses the same breakpoint. */
+@media(min-width:1100px){
+  #panel.pinned{right:auto;bottom:0;width:40%;display:flex;flex-direction:column;background:var(--ink);border-right:3px solid var(--ink-deepest);pointer-events:auto}
+  #panel.pinned #map{flex:1;height:auto;max-height:none}
+  #panel.pinned #map-divider{display:none}
+  #panel.pinned #panel-nav{transform:none;visibility:visible}
+  #panel.pinned~#content{width:auto;margin:0 var(--content-inset) 0 calc(40% + var(--content-inset))}
+}
 /* Keep the article stationary while the nav slides behind the timeline. */
 .nav-drawer{overflow:hidden}
 .reading #panel-nav:not(:focus-within){transform:translateY(-100%);visibility:hidden}

@@ -55,8 +55,10 @@ try{
     const [picker,mapTab,prev,overview,next]=await Promise.all(
       ['.collection-picker select','#viewer-tab','#panel-nav [rel=prev]','#panel-nav [data-archive]','#panel-nav [rel=next]'].map(selector=>
         page.locator(selector).boundingBox()))
+    // From 1100px the map and timeline sit beside the story, so they no longer line up with the header or footer.
+    const sideBySide=page.viewportSize().width>=1100
     if(page.viewportSize().width>740){
-      await checkTimelineAlignment()
+      if(!sideBySide)await checkTimelineAlignment()
       const before=await mapHeight()
       await page.evaluate(()=>scrollTo(0,180))
       assert.equal(await mapHeight(),before)
@@ -87,7 +89,7 @@ try{
     assert(prev.x<overview.x && overview.x<next.x)
     const footer=await page.locator('#collection-footer a').evaluateAll(links=>
       links.map(link=>link.getBoundingClientRect().x))
-    for(const [i,link] of [prev,overview,next].entries()){
+    if(!sideBySide)for(const [i,link] of [prev,overview,next].entries()){
       assert(Math.abs(link.x-footer[i])<1,'Timeline and footer links should line up')
     }
   }
@@ -438,7 +440,7 @@ try{
   await page.locator('.collection-bar').click()
   await page.waitForSelector('article [data-passage="gauge"]')
   assert(await page.locator('#map').isVisible())
-  await page.waitForFunction(()=>window.viewer.map.getZoom()===5.5&&Math.abs(window.viewer.map.getCenter().lng-11)<1e-6)
+  await page.waitForFunction(()=>window.viewer.map.getZoom()===8&&Math.abs(window.viewer.map.getCenter().lng-11)<1e-6)
   assert.equal(await page.locator('article strong').innerText(),'rainfall')
   assert.equal(await page.locator('article a').getAttribute('href'),'https://example.org/rain/notes.html')
   assert.match(await page.locator('article').innerText(),/Station A/i)
