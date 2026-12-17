@@ -22,7 +22,7 @@ function isLight(color){
 
 export function markerColors(collection){
   const color=displayColor(collection)
-  return {color,outline:isLight(color)?'#232820':'#fff6de'}
+  return {color,outline:isLight(color)?'#292e26':'#fff6de'}
 }
 
 export function applyColor(element,color){

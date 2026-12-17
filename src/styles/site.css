@@ -1,46 +1,100 @@
 @import "@fontsource/barlow-condensed/latin-700.css";
 *{box-sizing:border-box}
 [hidden]{display:none!important}
+/* Design tokens. Every font, size, color, radius and focus ring below comes from here. */
 :root{
-  --page-inset:5%;
-  --content-inset:6%;
-  --article-width:700px;
-  --title:"Barlow Condensed","Arial Narrow",sans-serif;
-  --type:"Courier New",monospace;
+  /* Type: a condensed display face for titles, a typewriter face for the interface,
+     and a serif for reading. Each falls back to a near match on every platform. */
+  --font-display:"Barlow Condensed","Arial Narrow",sans-serif-condensed,sans-serif;
+  --font-mono:"Courier New",Courier,"Nimbus Mono PS","Liberation Mono",monospace;
+  --font-serif:Georgia,Cambria,"Times New Roman",serif;
+  /* Interface sizes. 11px is the smallest text anywhere. */
+  --text-2xs:11px;
+  --text-xs:12px;
+  --text-sm:13px;
+  --text-md:14px;
+  --text-base:16px;
+  --tracking-caps:.08em;
+
+  /* Paper: the light surfaces. */
   --paper:#f4ecd8;
-  --ink:#292e26;
+  --paper-shade:#e4d9bd;
   --cream:#fff6de;
+  --line:#b4a88e;
+  --muted:#5c5640;
+  --hover:#292e2610;
+  /* Ink: the dark surfaces, from the panel to the deepest rule. */
+  --ink:#292e26;
+  --ink-deep:#20251f;
+  --ink-deepest:#171b16;
+  --ink-raised:#60654c;
+  --ink-rule:#8b907a;
+  --ink-border:#ffffff24;
+  --ink-hover:#ffffff10;
+  --on-ink:var(--cream);
+  --on-ink-muted:#d0cbb9;
+  /* Accents: orange on paper, peach on ink, and a highlight for the current selection. */
   --orange:#a33b1d;
   --peach:#ffb583;
   --highlight:#ffcf35;
-  --line:#b4a88e;
-  --muted:#555643;
-  --hover:#292e2610;
+  --focus:var(--orange);
+  --scrim:#171b16e0;
+
+  --radius:2px;
+  --shadow-print:1px 2px 5px #443a2855;
+  --shadow-float:2px 2px 0 #292e2688;
+  --shadow-lift:0 4px 14px #000a;
+  --tape-edge:#ffffff70;
+
+  /* Layout. map-view.js and map-divider.js read the map variables. */
+  --page-inset:5%;
+  --content-inset:6%;
+  --article-width:700px;
   --map-background:#e6e4dc;
   --route-color:#dc542c;
   --map-min:120px;
   --timeline-min:200px;
+
+  color-scheme:light;
+  accent-color:var(--orange);
+  -webkit-text-size-adjust:100%;
+  text-size-adjust:100%;
+  -webkit-tap-highlight-color:transparent;
   background:var(--paper);
   color:var(--ink);
-  font:16px var(--type)
+  font:var(--text-base) var(--font-mono)
 }
 body,h1,h2,h3,figure{margin:0}
 .wrap{width:min(1120px,100% - 2 * var(--content-inset));margin:0 auto}
 a{text-decoration:none;color:inherit}
+/* One focus ring everywhere. Dark regions swap the color, clipped regions draw it inside. */
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 body{overflow-anchor:none;padding:var(--header-height,0px) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 /* Fixed, not sticky: iOS Safari lets sticky elements drift off screen while the page
    bounces past its end, hiding the picker. Fixed elements hold still. The body leaves room. */
 header{position:fixed;top:0;left:env(safe-area-inset-left);right:env(safe-area-inset-right);z-index:4;background:var(--paper);padding-top:env(safe-area-inset-top);border-bottom:3px double var(--ink)}
 header .wrap,nav,nav a,button,.dates,#controls{display:flex;align-items:center;gap:10px}
-#collection-title{min-width:0;overflow-wrap:anywhere;font:700 40px/1 var(--title)}
-h2{font:700 48px/1.05 var(--title);margin-right:auto}
-button,input:not([type=checkbox]){font:15px var(--type);color:inherit;border-radius:1px;background:transparent;border:1px solid #837b66;padding:12px 16px;min-width:0}
-button{cursor:pointer;font-weight:600}
-button:hover{background:var(--ink);color:white}
-.dates{color:var(--muted);font-size:14px;margin-top:10px;gap:8px}
+#collection-title{min-width:0;overflow-wrap:anywhere;font:700 40px/1 var(--font-display)}
+h2{font:700 48px/1.05 var(--font-display);margin-right:auto;text-wrap:balance}
+/* The shared control: typewriter label, ink outline, square corners.
+   The header tabs and picker, the Follow toggle and the preview's buttons all use this size. */
+button,input:not([type=checkbox]){
+  font:bold var(--text-md) var(--font-mono);color:inherit;background:transparent;
+  border:1px solid var(--ink);border-radius:var(--radius);padding:8px 15px;min-width:0
+}
+button{cursor:pointer}
+/* Hover styles apply only to a real pointer, so a tap on a touch screen does not leave one behind. */
+@media(hover:hover){
+  button:hover{background:var(--ink);color:var(--on-ink)}
+}
+.dates{color:var(--muted);font-size:var(--text-md);margin-top:10px;gap:8px}
 .dates svg{width:16px}
-article{margin:28px 0;font:20px/1.7 Georgia;overflow-wrap:anywhere}
-article a{color:var(--orange);text-decoration:underline}
+article{margin:28px 0;font:20px/1.7 var(--font-serif);overflow-wrap:anywhere}
+article p{text-wrap:pretty}
+article a{color:var(--orange);text-decoration:underline;text-underline-offset:.15em;text-decoration-thickness:1px}
+@media(hover:hover){
+  article a:hover{text-decoration-thickness:2px}
+}
 article pre{overflow:auto}
 
 header .wrap{padding:18px 0;justify-content:space-between;gap:24px}
@@ -54,24 +108,26 @@ header .wrap{padding:18px 0;justify-content:space-between;gap:24px}
 .collection-nav{
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;
   border-block:1px solid var(--line);
-  font:bold 14px var(--type)
+  font:bold var(--text-md) var(--font-mono)
 }
-.collection-nav a{min-height:44px;padding:0 4px;justify-content:center;gap:6px;white-space:nowrap;border-radius:5px}
+.collection-nav a{min-height:44px;padding:0 4px;justify-content:center;gap:6px;white-space:nowrap;border-radius:var(--radius)}
 .collection-nav [data-archive]{color:var(--nav-accent)}
-.collection-nav a[href]:hover,.collection-nav a:focus-visible{background:var(--nav-hover);color:var(--nav-accent)}
+.collection-nav a:focus-visible{background:var(--nav-hover);color:var(--nav-accent);outline-color:var(--nav-accent);outline-offset:-2px}
+@media(hover:hover){
+  .collection-nav a[href]:hover{background:var(--nav-hover);color:var(--nav-accent)}
+}
 .collection-nav [aria-disabled]{opacity:.4}
-.collection-nav a:focus-visible{outline:2px solid var(--nav-accent);outline-offset:1px}
 #panel-nav{
-  --nav-accent:#ffbc87;--nav-hover:#ffffff12;
+  --nav-accent:var(--peach);--nav-hover:var(--ink-hover);
   padding-inline:max(var(--content-inset),50% - var(--article-width) / 2);
-  background:#20251f;color:var(--cream);border-block-color:#ffffff24 #171b16
+  background:var(--ink-deep);color:var(--on-ink);border-block-color:var(--ink-border) var(--ink-deepest)
 }
 #collection-footer{
   --nav-accent:var(--orange);--nav-hover:var(--hover);
   max-width:var(--article-width);margin:36px auto 0
 }
 .browse-controls{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%}
-.collection-picker{position:relative;min-width:0;max-width:360px;border:1px solid var(--ink);font:bold 14px var(--type)}
+.collection-picker{position:relative;min-width:0;max-width:360px;border:1px solid var(--ink);border-radius:var(--radius);font:bold var(--text-md) var(--font-mono)}
 .collection-picker::before,.collection-picker::after,.collection-nav a[rel]::before{
   content:"";pointer-events:none;display:block;width:8px;height:8px;
   border:solid var(--nav-accent,currentColor);border-width:0 2px 2px 0;transform:rotate(135deg)
@@ -82,15 +138,18 @@ header .wrap{padding:18px 0;justify-content:space-between;gap:24px}
 .collection-picker.all::before{display:none}
 .collection-picker.all strong{padding-left:12px}
 .collection-picker strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:8px 24px;text-align:left}
+/* The select is invisible over the label. 16px keeps iOS from zooming in when it opens. */
 .collection-picker select{
-  position:absolute;inset:0;width:100%;height:100%;appearance:none;color-scheme:light;cursor:pointer;
-  color:transparent;background:transparent;border:0;border-radius:0;font:inherit;font-size:16px
+  position:absolute;inset:0;width:100%;height:100%;appearance:none;cursor:pointer;
+  color:transparent;background:transparent;border:0;border-radius:var(--radius);font:inherit;font-size:var(--text-base)
 }
 .collection-picker option{color:var(--ink);background:var(--paper)}
-.collection-picker select:focus-visible{outline:2px solid var(--orange);outline-offset:1px}
+@media(hover:hover){
+  .collection-picker:not([aria-current]):hover{background:var(--hover)}
+}
 #detail h2{margin:0 0 8px;overflow-wrap:anywhere}
-article img{max-width:100%;display:block;border:9px solid #fffaf0;box-shadow:1px 2px 5px #443a2855;margin:auto;max-height:76svh}
-#panel{position:relative;z-index:3;background:var(--ink);border-bottom:3px solid #171b16}
+article img{max-width:100%;display:block;border:9px solid var(--cream);box-shadow:var(--shadow-print);margin:auto;max-height:76svh}
+#panel{--focus:var(--highlight);position:relative;z-index:3;background:var(--ink);border-bottom:3px solid var(--ink-deepest)}
 .archive{display:flex;flex-direction:column;min-height:100dvh}
 .archive main,.archive #panel{display:flex;flex:1;flex-direction:column}
 .archive #map{height:auto;max-height:none;min-height:var(--map-min);flex:1}
@@ -101,65 +160,76 @@ article img{max-width:100%;display:block;border:9px solid #fffaf0;box-shadow:1px
   height:var(--reader-height,var(--full-height));
   max-height:max(var(--map-min),55dvh)
 }
-#controls{position:absolute;left:16px;top:12px;max-width:calc(100% - 76px);flex-wrap:wrap;gap:6px}
-#controls>*{border:1px solid var(--ink);border-radius:1px;background:var(--cream);box-shadow:2px 2px 0 #292e2688;font:600 13px var(--type);padding:9px 12px}
+/* Map controls float on the map in paper, so they take paper's focus color. */
+#controls{--focus:var(--orange);position:absolute;left:16px;top:12px;max-width:calc(100% - 76px);flex-wrap:wrap;gap:6px}
+#controls>*{border:1px solid var(--ink);border-radius:var(--radius);background:var(--cream);box-shadow:var(--shadow-float);font:bold var(--text-sm) var(--font-mono);padding:8px 12px}
 /* A pressed toggle is dark. Hover only tints, so it never looks pressed. */
 #controls button{color:var(--ink)}
-#controls button:hover{background:#e8dcbc}
-#controls button[aria-pressed=true]{background:var(--ink);color:var(--cream)}
+@media(hover:hover){
+  #controls button:hover{background:var(--paper-shade)}
+}
+#controls button[aria-pressed=true]{background:var(--ink);color:var(--on-ink)}
 @media(min-width:741px){
   /* Line up with the Asset tab, in the tabs' type, and stay clear of the zoom buttons. */
   #controls{--inset:max(var(--page-inset),56px);left:auto;right:var(--inset);max-width:calc(100% - 2 * var(--inset));justify-content:flex-end}
-  #follow{font:bold 14px var(--type);padding:8px 15px}
+  #follow{font-size:var(--text-md);padding:8px 15px}
 }
 #status{border:0;box-shadow:none;background:#fff6ded9;font-weight:400}
 #status:empty{display:none}
-#timeline{border-top:2px solid #191c17;display:flex;align-items:center;gap:24px;padding:11px var(--page-inset);background:var(--ink);color:#fff7e6;font-size:14px;min-height:48px}
+#timeline{border-top:2px solid var(--ink-deepest);display:flex;align-items:center;gap:24px;padding:11px var(--page-inset);background:var(--ink);color:var(--on-ink);font-size:var(--text-md);min-height:48px}
 #timeline:has(.rail){--labels:clamp(210px,22vw,300px);--tick-height:12px;--ruler-height:36px;gap:0;align-items:flex-start}
 .clock{display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px;width:var(--labels);flex:none;padding:6px 16px 0 0}
-.clock>span{font:bold 10px var(--type);text-transform:uppercase;color:#e6dabe;letter-spacing:2px}
-.clock output{font:bold 17px var(--type);color:var(--peach)}
+.clock>span{font:bold var(--text-2xs) var(--font-mono);text-transform:uppercase;color:var(--on-ink-muted);letter-spacing:var(--tracking-caps)}
+.clock output{font:bold 17px var(--font-mono);color:var(--peach)}
 .rail{position:relative;flex:1;min-width:0;--pin-size:30px;--interval-size:64px}
-.ruler{height:var(--ruler-height);background:linear-gradient(90deg,#c9bfa6 1px,transparent 1px) left bottom/var(--year) var(--tick-height) repeat-x,linear-gradient(90deg,#8b907a 1px,transparent 1px) left bottom/calc(var(--year)/4) 5px repeat-x;border-bottom:1px solid #8b907a;overflow:hidden;position:relative}
-.ruler span{position:absolute;font:12px var(--type);color:#f2e6c9}
+.ruler{height:var(--ruler-height);background:linear-gradient(90deg,var(--on-ink-muted) 1px,transparent 1px) left bottom/var(--year) var(--tick-height) repeat-x,linear-gradient(90deg,var(--ink-rule) 1px,transparent 1px) left bottom/calc(var(--year)/4) 5px repeat-x;border-bottom:1px solid var(--ink-rule);overflow:hidden;position:relative}
+.ruler span{position:absolute;font:var(--text-xs) var(--font-mono);color:var(--on-ink)}
 .rail input{width:100%;height:var(--ruler-height);position:absolute;inset:0;opacity:0;margin:0;cursor:ew-resize;z-index:2}
-.rail:focus-within .ruler{outline:1px solid #fcaa76}
-.rail i{pointer-events:none;position:absolute;top:20px;bottom:-4px;width:2px;background:#ffecc1;box-shadow:0 0 3px #2e2739}
-.rail i:before{content:'';position:absolute;left:-5px;top:-3px;border:6px solid transparent;border-top:9px solid #ffecc1}
+.rail:has(input:focus-visible) .ruler{outline:2px solid var(--focus);outline-offset:-2px}
+.rail i{pointer-events:none;position:absolute;top:20px;bottom:-4px;width:2px;background:var(--on-ink);box-shadow:0 0 3px var(--ink-deepest)}
+.rail i:before{content:'';position:absolute;left:-5px;top:-3px;border:6px solid transparent;border-top:9px solid var(--on-ink)}
 .archive .bands:not(.item-pins){max-height:clamp(156px,40dvh,480px)}
-.bands{max-height:156px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
-.bands button{margin-top:4px;display:block;min-width:2px;padding:4px 0;background:#60654c;color:white;border:none;font-size:12px;border-radius:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bands button.current,.bands button:hover{background:#efa267;color:#171a14}
+.bands{max-height:156px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--ink-rule) transparent}
+.bands button{margin-top:4px;display:block;min-width:2px;padding:4px 0;background:var(--ink-raised);color:var(--on-ink);border:none;font:bold var(--text-xs) var(--font-mono);border-radius:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bands button.current{background:var(--peach);color:var(--ink-deepest)}
+.bands button:focus-visible{outline-offset:-2px}
+@media(hover:hover){
+  .bands button:hover{background:var(--peach);color:var(--ink-deepest)}
+}
 /* The ruler and duration tracks share the same horizontal scale. */
 .collection-rows{margin-left:calc(-1 * var(--labels))}
 .collection-rows .collection-bar{
   display:grid;gap:0;grid-template-columns:var(--labels) minmax(0,1fr);align-items:center;
   width:100%;margin:0;padding:5px 0;min-height:48px;text-align:left;
-  background:transparent;color:var(--cream);border-top:1px solid #ffffff18;font:bold 14px/1.2 var(--type)
+  background:transparent;color:var(--on-ink);border-top:1px solid var(--ink-border);font:bold var(--text-md)/1.2 var(--font-mono)
 }
-.collection-rows .collection-bar:is(.current,:hover,:focus-visible){background:#ffffff0b;color:#ffbd89}
+.collection-rows .collection-bar:is(.current,:focus-visible){background:var(--ink-hover);color:var(--peach)}
+@media(hover:hover){
+  .collection-rows .collection-bar:hover{background:var(--ink-hover);color:var(--peach)}
+}
 .collection-bar span:first-child,.collection-bar small{grid-column:1;white-space:normal;overflow-wrap:anywhere;padding-right:14px}
-.collection-bar small{font:12px/1.4 var(--type);color:#d0cbb9}
+.collection-bar small{font:var(--text-xs)/1.4 var(--font-mono);color:var(--on-ink-muted)}
 .duration{
   grid-column:2;grid-row:1/3;position:relative;height:20px;
-  background:linear-gradient(90deg,#fff2 1px,transparent 1px) left/var(--year) 100% repeat-x,#151a144d
+  background:linear-gradient(90deg,var(--ink-border) 1px,transparent 1px) left/var(--year) 100% repeat-x,#171b164d
 }
 .duration::before{
   content:"";position:absolute;inset:2px calc(100% - var(--to)) 2px var(--from);
-  background:var(--tape);box-shadow:inset 0 0 0 1px #ffffff70;border-radius:3px
+  background:var(--tape);box-shadow:inset 0 0 0 1px var(--tape-edge);border-radius:var(--radius)
 }
 @media(max-width:740px){
   #timeline:has(.rail){display:block;--labels:100%;--ruler-height:24px;--tick-height:7px}
   .clock{padding:0 0 4px;column-gap:8px}
   .rail i{top:15px;bottom:0}
   .collection-rows{margin:0}
-  .collection-rows .collection-bar{grid-template-columns:1fr;font-size:13px;row-gap:2px;padding:6px 0}
+  .collection-rows .collection-bar{grid-template-columns:1fr;font-size:var(--text-sm);row-gap:2px;padding:6px 0}
   .collection-bar span:first-child,.collection-bar small{padding:0}
-  .collection-bar small{font-size:11px}
+  .collection-bar small{font-size:var(--text-2xs)}
   .duration{grid-column:1;grid-row:3;height:14px}
   .collection-rows~i{height:13px;bottom:auto}
 }
-.collection-bar:focus-visible{outline:1px dashed white;outline-offset:-1px}
+/* Rows sit in a scroll box, which would clip an outside ring. */
+.collection-bar:focus-visible{outline-offset:-2px}
 
 /* The reader's map and timeline are fixed below the header for the same reason. */
 #panel.pinned{position:fixed;top:var(--header-height,0px);left:env(safe-area-inset-left);right:env(safe-area-inset-right);background:transparent;border:0;pointer-events:none}
@@ -171,7 +241,9 @@ article img{max-width:100%;display:block;border:9px solid #fffaf0;box-shadow:1px
 @media(prefers-reduced-motion:no-preference){
   #panel-nav{transition:transform 120ms ease-out,visibility 120ms}
 }
-[data-passage]{margin:2.8em 0 1em;border-top:1px dashed var(--line);padding-top:12px;color:#625840;font:bold 14px/1.5 var(--type);letter-spacing:1px;text-transform:uppercase}
+/* A passage's date label. The asset preview's caption uses the same style. */
+[data-passage],#gallery dialog .asset-location{color:var(--muted);font:bold var(--text-md)/1.5 var(--font-mono);letter-spacing:var(--tracking-caps);text-transform:uppercase}
+[data-passage]{margin:2.8em 0 1em;border-top:1px dashed var(--line);padding-top:12px}
 [data-passage][aria-current]{color:var(--orange);border-color:currentColor}
 
 @media(max-width:740px){
@@ -188,24 +260,26 @@ article img{max-width:100%;display:block;border:9px solid #fffaf0;box-shadow:1px
   .collection-picker strong{line-height:28px}
   #map{--full-height:clamp(145px,26svh,330px)}
   #controls{left:8px;top:8px;gap:4px;max-width:calc(100% - 54px)}
-  #controls>*{padding:7px 5px;font-size:10px}
+  #controls>*{padding:6px 8px;font-size:var(--text-2xs)}
   #timeline{padding:8px 4%;gap:10px}
-  .clock output{font-size:14px}
-  .clock>span{font-size:9px;letter-spacing:1px}
-  .ruler span{font-size:10px}
+  .clock output{font-size:var(--text-md)}
+  .ruler span{font-size:var(--text-2xs)}
   #content{padding-top:18px}
-  .collection-nav{font-size:12px;grid-template-columns:1fr minmax(max-content,1fr) 1fr}
+  .collection-nav{font-size:var(--text-xs);grid-template-columns:1fr minmax(max-content,1fr) 1fr}
   .collection-nav .nav-suffix{display:none}
 }
 
-article h2{font:italic bold clamp(27px,3vw,36px)/1.1 Georgia;margin:1.6em 0 .6em;letter-spacing:-1px}
+article h2{font:italic bold clamp(27px,3vw,36px)/1.1 var(--font-serif);margin:1.6em 0 .6em;letter-spacing:-.03em}
 [data-passage]+div>h2:first-child{margin-top:.45em}
-.item-index{border-block:1px solid var(--line);padding:12px 0;margin:24px 0;font: bold 14px var(--type)}
-.item-index summary{cursor:pointer}
+.item-index{border-block:1px solid var(--line);padding:12px 0;margin:24px 0;font:bold var(--text-md) var(--font-mono)}
+.item-index summary{cursor:pointer;border-radius:var(--radius)}
 .item-index summary,.item-index>.read-time{color:var(--orange)}
 .item-index ol{padding-left:30px;columns:2;column-gap:38px}
 .item-index li{break-inside:avoid}
-.item-index button{border:0;padding:8px 4px;text-align:left;font:16px/1.3 Georgia}
+.item-index button{border:0;padding:8px 4px;text-align:left;font:normal var(--text-base)/1.3 var(--font-serif)}
+@media(hover:hover){
+  .item-index button:hover{background:var(--hover);color:var(--orange)}
+}
 @media(max-width:740px){
  .item-index ol{columns:1}
 }
@@ -214,8 +288,8 @@ article h2{font:italic bold clamp(27px,3vw,36px)/1.1 Georgia;margin:1.6em 0 .6em
 .item-scroll .rail{min-width:calc(var(--items) * (var(--pin-size) + 14px))}
 .item-scroll .rail.has-intervals{min-width:calc(var(--items) * (var(--interval-size) + 12px))}
 .bands.item-pins{height:calc(var(--pin-size) + 6px);position:relative;overflow:visible}
-.item-pins::before{content:'';position:absolute;inset:50% 0 auto;border-top:1px solid #9f967c}
-.bands.item-pins button{position:absolute;z-index:1;top:3px;transform:translateX(-50%);width:var(--pin-size);height:var(--pin-size);margin:0;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--tape);border:1px solid #9f967c;color:var(--label-text,var(--cream));font-size:14px}
+.item-pins::before{content:'';position:absolute;inset:50% 0 auto;border-top:1px solid var(--ink-rule)}
+.bands.item-pins button{position:absolute;z-index:1;top:3px;transform:translateX(-50%);width:var(--pin-size);height:var(--pin-size);margin:0;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--tape);border:1px solid var(--ink-rule);color:var(--label-text,var(--on-ink));font-size:var(--text-md)}
 .bands.item-pins .group-pin{
   background:radial-gradient(circle,var(--ink) 48%,transparent 51%),conic-gradient(var(--segments))
 }
@@ -230,9 +304,13 @@ article h2{font:italic bold clamp(27px,3vw,36px)/1.1 Georgia;margin:1.6em 0 .6em
 }
 .interval-pin span::before{left:-4px}
 .interval-pin span::after{right:-4px}
-.bands.item-pins button:hover{box-shadow:0 0 0 2px var(--cream),0 0 0 4px var(--ink);z-index:2}
+@media(hover:hover){
+  .bands.item-pins button:hover{box-shadow:0 0 0 2px var(--on-ink),0 0 0 4px var(--ink);z-index:2}
+}
+/* The current pin wears the highlight ring, so a focused pin takes a plain one, kept inside the scroll box. */
+.bands.item-pins button:focus-visible{outline-color:var(--on-ink);outline-offset:1px}
 .bands.item-pins button[aria-current=true]{
-  z-index:3;border-color:#171a14;box-shadow:0 0 0 2px var(--highlight)
+  z-index:3;border-color:var(--ink-deepest);box-shadow:0 0 0 2px var(--highlight)
 }
 /* A collection's timeline is the rail alone, spanning the page, and slimmer than the overview's. */
 #timeline:has(.item-scroll){display:block;padding-block:4px;--ruler-height:24px;--tick-height:7px}
@@ -240,7 +318,7 @@ article h2{font:italic bold clamp(27px,3vw,36px)/1.1 Georgia;margin:1.6em 0 .6em
 #timeline:has(.item-scroll) .rail i{top:15px;bottom:0}
 /* The ruler always labels the selected passage with its full date. */
 .ruler span.current{color:var(--peach)}
-.item-scroll{flex:1;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#afa88f var(--ink)}
+.item-scroll{flex:1;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:var(--ink-rule) var(--ink)}
 /* Item ticks line up with the centers of equally spaced stops. */
 .item-scroll .ruler{--year:var(--step);background-position:calc(var(--step)/2) bottom,left bottom}
 .item-scroll .ruler span{white-space:nowrap}
@@ -251,7 +329,8 @@ article h2{font:italic bold clamp(27px,3vw,36px)/1.1 Georgia;margin:1.6em 0 .6em
   .item-scroll{scrollbar-width:none}
   #controls button{white-space:nowrap}
   #panel.pinned #controls{width:min(42%,14rem);gap:3px;top:5px;left:5px}
-  #panel.pinned #controls>*{padding:4px 6px}
+  /* Small, to leave the slim map clear, but still a 24px target. */
+  #panel.pinned #controls>*{padding:4px 6px;min-height:24px}
   #panel.pinned #status{line-height:1.1;padding:3px 4px;max-height:30px;overflow:auto}
 }
 
@@ -265,34 +344,47 @@ html.overview body{padding-bottom:0}
 html.overview #panel{padding-bottom:env(safe-area-inset-bottom);border-bottom:0}
 html.overview :is(#warnings,#content){background:var(--paper);box-shadow:0 0 0 100vmax var(--paper);clip-path:inset(0 -100vmax)}
 #timeline:not(:has(.rail)){overflow:auto;max-height:32vh;flex-wrap:wrap}
-#timeline button:not(.collection-bar):not(.item-pins button):not(dialog button){color:inherit}
 
-.map-choices{display:grid;gap:0;max-height:160px;overflow:auto;padding-right:8px;font:600 13px/1.35 var(--type)}
+/* The list of places at a map location, in a map popup. */
+.map-choices{display:grid;gap:0;max-height:160px;overflow:auto;padding-right:8px;font:bold var(--text-sm)/1.35 var(--font-mono)}
 .map-choices a{padding:8px;border-bottom:1px solid var(--line)}
-.map-choices a:hover,.map-choices a:focus-visible{background:var(--highlight)}
-.item-list{width:min(510px,92vw);padding:0;background:var(--paper);color:var(--ink);border:2px solid var(--ink)}
-.item-list::backdrop{background:#191b16a6}
-.item-list>div{display:flex;align-items:center;justify-content:space-between;background:var(--ink);color:var(--cream);padding:6px 16px}
+.map-choices a:focus-visible{background:var(--highlight);outline-offset:-2px}
+@media(hover:hover){
+  .map-choices a:hover{background:var(--highlight)}
+}
+/* The list of Items at one date, opened from a grouped timeline pin. */
+.item-list{--focus:var(--orange);width:min(510px,92vw);padding:0;background:var(--paper);color:var(--ink);border:2px solid var(--ink);border-radius:var(--radius)}
+.item-list::backdrop{background:#171b16a6}
+.item-list>div{display:flex;align-items:center;justify-content:space-between;background:var(--ink);color:var(--on-ink);padding:6px 16px}
 .item-list section{max-height:60svh;overflow:auto}
-.item-list button{border:0;padding:14px 16px;text-align:left;line-height:1.35}
-.item-list>div button{font-size:24px;padding:2px 10px}
+.item-list button{border:0;padding:14px 16px;text-align:left;line-height:1.35;font-weight:normal}
+.item-list>div button{--focus:var(--highlight);font-size:24px;padding:2px 10px}
+@media(hover:hover){
+  .item-list>div button:hover{background:var(--ink-hover);color:var(--highlight)}
+}
 .item-list section button{
-  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 16px;width:100%;
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 16px;width:100%;border-radius:0;
   border-left:6px solid var(--tape);border-bottom:1px dashed var(--line);overflow-wrap:anywhere
 }
 .item-list section button::after{
   content:"";grid-area:1/2/4/3;width:7px;height:7px;border:solid currentColor;
   border-width:2px 2px 0 0;transform:rotate(45deg);opacity:.6
 }
-.item-list section span{font-size:12px;color:var(--orange)}
-.item-list section strong{font:700 19px/1.25 Georgia,serif}
-.item-list section small{font:clamp(12px,3vw,13px)/1.4 var(--type);color:var(--muted);text-wrap:balance}
-.item-list section button:is(:hover,:focus-visible){background:#fff8e7;color:var(--ink)}
-.item-list section button:focus-visible{outline:2px solid var(--orange);outline-offset:-3px}
-#map .item-count{pointer-events:none;display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:var(--ink);color:var(--cream);border:2px solid var(--cream);font:bold 12px var(--type)}
+.item-list section span{font-size:var(--text-xs);color:var(--orange)}
+.item-list section strong{font:bold 19px/1.25 var(--font-serif)}
+.item-list section small{font:var(--text-xs)/1.4 var(--font-mono);color:var(--muted);text-wrap:balance}
+.item-list section button:focus-visible{background:var(--cream);color:var(--ink);outline-offset:-3px}
+@media(hover:hover){
+  .item-list section button:hover{background:var(--cream);color:var(--ink)}
+}
+#map .item-count{pointer-events:none;display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:var(--ink);color:var(--on-ink);border:2px solid var(--on-ink);font:bold var(--text-xs) var(--font-mono)}
 
-#timeline select{width:100%;max-width:225px;background:#20251e;color:var(--cream);border:1px solid #8b907a;border-radius:4px;font:13px var(--type);padding:4px}
-#timeline select:is(:hover,:focus-visible){border-color:var(--peach)}
+/* The overview's sort order. Dark, so its native menu is dark too. */
+#timeline select{width:100%;max-width:225px;color-scheme:dark;background:var(--ink-deep);color:var(--on-ink);border:1px solid var(--ink-rule);border-radius:var(--radius);font:var(--text-sm) var(--font-mono);padding:4px}
+#timeline select:focus-visible{border-color:var(--peach)}
+@media(hover:hover){
+  #timeline select:hover{border-color:var(--peach)}
+}
 @media(min-width:741px){
   #timeline:has(.clock select) .rail:not(:has(.item-pins)){--ruler-height:72px}
 }
@@ -302,12 +394,15 @@ html.overview :is(#warnings,#content){background:var(--paper);box-shadow:0 0 0 1
 
 #map-divider{
   pointer-events:auto;display:grid;place-items:center;flex:none;height:24px;cursor:row-resize;
-  touch-action:none;user-select:none;background:var(--ink);color:var(--cream);
-  border-top:1px solid #ffffff30
+  touch-action:none;user-select:none;background:var(--ink);color:var(--on-ink);
+  border-top:1px solid var(--ink-border)
 }
 #map-divider::before{content:"";width:54px;height:5px;border-block:1px solid currentColor}
-#map-divider:is(:hover,:focus-visible,:active){color:var(--highlight);background:#343b31}
-#map-divider:focus-visible{outline:2px solid var(--highlight);outline-offset:-2px}
+#map-divider:is(:focus-visible,:active){color:var(--highlight);background:var(--ink-raised)}
+@media(hover:hover){
+  #map-divider:hover{color:var(--highlight);background:var(--ink-raised)}
+}
+#map-divider:focus-visible{outline-offset:-2px}
 @media(max-width:740px){
   #map-divider{height:18px;position:relative}
   /* Extend the touch target around the handle without adding a taller row. */
@@ -323,3 +418,21 @@ html.overview :is(#warnings,#content){background:var(--paper);box-shadow:0 0 0 1
 @media(max-width:740px){
   .archive #panel.resized #timeline:has(.collection-rows){flex-direction:column}
 }
+/* The view switch: two tabs joined into one control, the current one inked. */
+#tabs{gap:0;flex-shrink:0;border:1px solid var(--ink);border-radius:var(--radius);overflow:hidden}
+#tabs a{padding:8px 15px;font-weight:bold;font-size:var(--text-md)}
+#tabs a:first-child{border-inline-end:1px solid var(--ink)}
+#tabs a:focus-visible{outline-offset:-4px}
+#tabs a[aria-current]:focus-visible{outline-color:var(--highlight)}
+#tabs a[aria-current],.collection-picker[aria-current]{background:var(--ink);color:var(--on-ink)}
+@media(hover:hover){
+  #tabs a[href]:not([aria-current]):hover{background:var(--hover)}
+}
+@media(max-width:740px){
+  #tabs{width:100%}
+  #tabs a{flex:1;justify-content:center}
+  .collection-picker[aria-current]{background:transparent;color:inherit}
+}
+#tabs a[aria-disabled]{opacity:.55;cursor:not-allowed}
+.collection-picker:has(select:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+.collection-picker select:focus-visible{outline:0}
