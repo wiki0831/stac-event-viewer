@@ -78,4 +78,4 @@ Deploy the contents of `dist/` to a static host. Every view path must serve the 
 - **GitHub Pages**: works as built, because the build copies `index.html` to `404.html`, which Pages serves for unknown paths. For a project site at `https://<user>.github.io/<repo>/`, build with `BASE_PATH=/<repo>/ npm run build`.
 - **Other hosts**: rewrite all paths to `index.html`. Set `BASE_PATH` if the site is not at the domain root.
 
-Run `node scripts/performance.js` for a local Chrome benchmark of the timeline and reader. It measures 500 items and 100 scroll steps at desktop and phone widths without loading map tiles or external data, and fails if selecting passages while scrolling forces layout. Compare repeated runs on the same machine.
+Run `npm run perf` for a local Chrome benchmark of the timeline and reader. It measures 500 items and 100 scroll steps at desktop and phone widths without loading map tiles or external data, and fails if selecting passages while scrolling forces layout. Compare repeated runs on the same machine.

@@ -7,6 +7,7 @@
     "dev:phone": "vite --mode phone --host",
     "build": "vite build",
     "test": "node scripts/test.js",
+    "perf": "node scripts/performance.js",
     "check": "npm run build && npm test"
   },
   "dependencies": {

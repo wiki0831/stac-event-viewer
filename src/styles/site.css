@@ -74,7 +74,13 @@ body{overflow-anchor:none;padding:var(--header-height,0px) env(safe-area-inset-r
    bounces past its end, hiding the picker. Fixed elements hold still. The body leaves room. */
 header{position:fixed;top:0;left:env(safe-area-inset-left);right:env(safe-area-inset-right);z-index:4;background:var(--paper);padding-top:env(safe-area-inset-top);border-bottom:3px double var(--ink)}
 header .wrap,nav,nav a,button,.dates,#controls{display:flex;align-items:center;gap:10px}
-#collection-title{min-width:0;overflow-wrap:anywhere;font:700 40px/1 var(--font-display)}
+/* One row. title-roll.js rolls a title too long for it. Clip only sideways, so the
+   trimmed line box below keeps its descenders. */
+#collection-title{min-width:0;white-space:nowrap;overflow-x:clip;font:700 40px/1 var(--font-display)}
+/* A box of its own, so title-roll.js can measure the text and see it resize. */
+#collection-title span{display:inline-block}
+/* Sideways swipes move the title. Vertical ones still scroll the page. */
+#collection-title.rolling{touch-action:pan-y;user-select:none;-webkit-user-select:none}
 h2{font:700 48px/1.05 var(--font-display);margin-right:auto;text-wrap:balance}
 /* The shared control: typewriter label, ink outline, square corners.
    The header tabs and picker, the Follow toggle and the preview's buttons all use this size. */
@@ -274,7 +280,7 @@ article img{max-width:100%;display:block;border:9px solid var(--cream);box-shado
   article{font-size:18px}
   body:has(main:not([hidden]) #panel.pinned) :is(#collection-title,#tabs){display:none}
   header .wrap{width:92%;flex-direction:column;gap:6px;padding:8px 0}
-  #collection-title{font-size:32px;text-align:center}
+  #collection-title{max-width:100%;font-size:32px;text-align:center}
   header{border-bottom:1px solid var(--line)}
   body:has(main:not([hidden]) #panel.pinned) header .wrap{padding:0}
   .browse-controls,.collection-picker{width:100%;max-width:none}

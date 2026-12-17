@@ -4,6 +4,7 @@ import {period} from './dates.js'
 import {$} from './ui/dom.js'
 import {icon} from './ui/icons.js'
 import {mapDivider} from './ui/map-divider.js'
+import {rollOverflow} from './ui/title-roll.js'
 import {timelineSort} from './ui/timeline-sort.js'
 import {timeline} from './ui/timeline.js'
 import {setupGallery} from './ui/gallery.js'
@@ -20,23 +21,30 @@ const timelineHost=$('#timeline'),collectionTitle=$('#collection-title'),readerV
 let catalog,collections=[],items=[],gallery,viewer,sorter,visit
 // Set when the first Collection loads, with the Markdown parser and sanitizer it needs for descriptions.
 let renderCollection
-const cache=new Map()
 // View state. version invalidates a render that a newer one has replaced.
 let selected,reading,dial,version=0,requestId=0,archiveScroll=0,lastScroll=0
 
 // The fixed header and reader panel leave room for themselves with these heights.
-for(const [element,name] of [[header,'--header-height'],[panel,'--panel-height']]){
-  new ResizeObserver(()=>{
+function syncHeights(){
+  for(const [element,name] of [[header,'--header-height'],[panel,'--panel-height']]){
     document.documentElement.style.setProperty(name,element.getBoundingClientRect().height+'px')
-  }).observe(element,{box:'border-box'})
+  }
 }
+const heights=new ResizeObserver(syncHeights)
+heights.observe(header,{box:'border-box'})
+heights.observe(panel,{box:'border-box'})
 const timelineRows=()=>timelineHost.querySelector('.collection-rows')||timelineHost
 const syncDivider=mapDivider(panel,$('#map'),$('#controls'),$('#map-divider'))
+
+const rollTitle=rollOverflow(collectionTitle)
 
 function showCatalog(collection){
   const title=collection.title?.trim()||collection.id||'STAC Collection Viewer'
   document.title=title
-  collectionTitle.textContent=title
+  const text=document.createElement('span')
+  text.textContent=title
+  collectionTitle.replaceChildren(text)
+  rollTitle()
   collectionTitle.title=collection.description||''
   $('meta[name="description"]').content=collection.description||''
 }
@@ -146,29 +154,23 @@ function linkedAsset(d,itemId,key){
   return asset&&results.querySelector(`[data-asset="${CSS.escape(asset.href)}"]`)
 }
 
-const readerModule=()=>import('./ui/collection-view.js')
+// The Markdown parser and sanitizer load with the first Collection, not with the overview.
+// A failed load is cleared so the next visit retries it, as catalog.loadItems does.
+let readerCode
+const readerModule=()=>readerCode??=import('./ui/collection-view.js').catch(error=>{readerCode=null;throw error})
 
 const problem=()=>catalog.warnings.length?'Some catalog resources could not be loaded.':''
 
 async function loadSelected(request){
   const collection=currentCollection(collections)
   if(!collection)return
-  if(!cache.has(collection)){
-    warnings.textContent='Loading collection…'
-    // The Markdown parser and sanitizer load with the first Collection, not with the overview.
-    const loaded=Promise.all([readerModule(),catalog.loadItems(collection)])
-    cache.set(collection,loaded.then(([view])=>{
-      renderCollection=view.renderCollection
-      return collection
-    }).catch(error=>{
-      cache.delete(collection)
-      throw error
-    }))
-  }
+  // Both loads are memoized, so a Collection already loaded resolves before this can paint.
+  warnings.textContent='Loading collection…'
   try{
-    const d=await cache.get(collection)
+    const [view]=await Promise.all([readerModule(),catalog.loadItems(collection)])
+    renderCollection=view.renderCollection
     if(request===requestId)warnings.textContent=problem()
-    return d
+    return collection
   }catch(error){
     if(request!==requestId)return
     console.error(error)
@@ -208,6 +210,9 @@ async function render(jump=false){
   window.scrollTo(0,0)
   updatePanel()
   showTimeline()
+  // Switching views resizes the header, as on phones where the overview shows the title and tabs.
+  // The observer would update the heights only after the map has fitted to the old size.
+  syncHeights()
   if(d){
     reading=renderCollection(d,results,mapCallbacks)
     const params=new URLSearchParams(location.search)
