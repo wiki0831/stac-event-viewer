@@ -244,6 +244,6 @@ async function start(){
     return
   }
   visit=setupNavigation(render)
-  render()
+  render().finally(()=>panel.classList.remove('loading'))
 }
 start()

@@ -362,9 +362,9 @@ try{
   }
   assert(await divider.isVisible())
   assert.equal((await divider.boundingBox()).height,18)
-  await dragDivider(-60)
+  await dragDivider(60)
   const customHeight=await mapHeight()
-  assert(Math.abs(customHeight-fullHeight+60)<2)
+  assert(Math.abs(customHeight-fullHeight-60)<2)
   await page.evaluate(()=>scrollTo(0,220))
   assert.equal(await mapHeight(),customHeight)
   const controls=await page.locator('#controls').boundingBox()

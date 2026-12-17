@@ -159,6 +159,8 @@ article img{max-width:100%;display:block;border:9px solid var(--cream);box-shado
 @media(hover:hover) and (pointer:fine){
   .story-asset:is(:hover,:focus-within) .print-actions{opacity:1}
 }
+/* main.js removes loading once the catalog is in, so the panel never shows a placeholder layout. */
+#panel.loading{visibility:hidden}
 #panel{--focus:var(--highlight);position:relative;z-index:3;background:var(--ink);border-bottom:3px solid var(--ink-deepest)}
 .archive{display:flex;flex-direction:column;min-height:100dvh}
 .archive main,.archive #panel{display:flex;flex:1;flex-direction:column}
