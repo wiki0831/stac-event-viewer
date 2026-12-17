@@ -208,7 +208,11 @@ function mapFeatures(d){
 
 function fit(data){
   if(box.hidden){deferredFit=data;return}
-  const maxZoom=['Polygon','MultiPolygon'].includes(data.type)?18:collection?8:13
+  // Points alone stop at a regional zoom, so close stops do not zoom to street level.
+  // Areas and lines can zoom in until they fill the map.
+  const outline=g=>g.type==='GeometryCollection'?g.geometries.some(outline):
+    ['Polygon','MultiPolygon','LineString','MultiLineString'].includes(g.type)
+  const maxZoom=outline(data)?18:collection?8:13
   if(data.type==='Point'){
     // Glide like fitBounds does, zooming out on the way when the next point is far.
     if(reducedMotion.matches)map.jumpTo({center:data.coordinates,zoom:maxZoom})
