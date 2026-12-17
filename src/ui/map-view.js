@@ -10,7 +10,7 @@ const empty={type:'FeatureCollection',features:[]}
 // scripts/test.js reads this live binding through main.js.
 export let map
 let Marker,ready,popup,deferredFit,pendingFit,pointFocus,collection,extent,shown,generation=0
-let items=[],visit=()=>{},jump=()=>{}
+let items=[],collections=[],visit=()=>{},jump=()=>{}
 const counts=[]
 
 const pointsOf=geometry=>geometry?.type==='MultiPoint'?geometry.coordinates:
@@ -32,9 +32,10 @@ function extentBox(d){
   return {type:'Polygon',coordinates:[[[w,s],[e,s],[e,n],[w,n],[w,s]]]}
 }
 
-// items: catalog Items for the overview. visit(href) opens a link, jump(id) selects a passage.
+// items: catalog Items for the overview. collections: the catalog's Collections; those whose Items
+// the overview skips show their extent. visit(href) opens a link, jump(id) selects a passage.
 export function setupMap(options){
-  ({items,visit,jump}=options)
+  ({items,collections=[],visit,jump}=options)
 }
 
 function resize(){
@@ -139,6 +140,12 @@ async function init(){
     const [hit]=hits
     if(!hit)return
     if(!collection){
+      const box=hits.find(f=>f.properties.extent)
+      if(box&&!hits.some(f=>f.properties.ref)){
+        const target=collections.find(c=>c.url===box.properties.extent)
+        if(target)visit(collectionLink(target))
+        return
+      }
       const nearest=new Map()
       for(const {properties:{ref,point}} of hits){
         if(!nearest.has(ref))nearest.set(ref,point)
@@ -242,6 +249,10 @@ function overview(){
       features.push({type:'Feature',geometry:{type:'Point',coordinates},
         properties:geometry.type==='MultiPoint'?{...properties,point:index}:properties})
     }
+  }
+  for(const d of collections){
+    const geometry=!d.inOverview&&extentBox(d)
+    if(geometry)features.push({type:'Feature',geometry,properties:{...markerColors(d),extent:d.url}})
   }
   for(const {coordinates,urls} of places.values()){
     if(urls.size<2)continue

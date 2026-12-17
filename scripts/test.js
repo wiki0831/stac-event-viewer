@@ -151,9 +151,12 @@ try{
   // One Item belongs to two Collections. Count it once and offer both passages.
   docs['/collections/south/items'].features.push({...docs['/collections/north/items'].features[0],
     assets:{},links:[{rel:'self',href:'/north/one.json'}]})
-  await page.route('https://example.org/**',route=>{
+  // A path in held waits for the promise stored there before it is served.
+  const held=new Map()
+  await page.route('https://example.org/**',async route=>{
     const url=new URL(route.request().url()),path=url.pathname+url.search
     requests.push(path)
+    await held.get(path)
     const doc=docs[path]
     const headers={'access-control-allow-origin':'*'}
     if(/^\/north\/cover(-thumb)?\.png$/.test(path))return route.fulfill({headers,contentType:'image/png',
@@ -511,8 +514,16 @@ try{
     properties:{datetime:'2020-04-01T00:00:00Z',title:'Station A'},
     geometry:{type:'Point',coordinates:[11,22]},assets:{grid:{href:'rain.tif',type:'image/tiff'}}
   }
+  // The overview draws before an individually linked Item arrives, then adds it.
+  let release
+  held.set('/rain/station.json',new Promise(resolve=>release=resolve))
   await page.goto(base+'rain/collection.json')
+  await page.waitForSelector('.collection-bar')
+  assert.equal(await page.locator('.item-pins button').count(),0)
+  release()
+  held.clear()
   await waitForMarkers(1)
+  await page.locator('.item-pins button').waitFor()
   assert.equal(await page.locator('.item-pins button').count(),1)
   await divider.click()
   await page.locator('.collection-bar').click()
@@ -592,7 +603,20 @@ try{
   }
   docs['/collections'].collections.push(first)
   await page.reload()
-  await page.getByText(/exceeds the limit of 50 collections/).waitFor()
+  await page.waitForFunction(()=>document.querySelectorAll('.collection-bar').length===51)
+  // Discovery stops at 500 Collections and says so.
+  docs['/collections'].collections=Array.from({length:501},(_,i)=>collectionDoc('s'+i,'Story '+i))
+  await page.reload()
+  await page.getByText('Showing the first 500 collections.').waitFor()
+  assert.equal(await page.locator('.collection-bar').count(),500)
+  // Past the overview's request budget, a Collection shows its extent instead of its Items.
+  docs['/big.json']={type:'Catalog',links:[{rel:'child',href:'big/collection.json'}]}
+  docs['/big/collection.json']={...collectionDoc('big','Big'),
+    links:Array.from({length:201},(_,i)=>({rel:'item',href:'missing-'+i+'.json'}))}
+  await page.goto(base+'big.json')
+  await waitForMarkers(1)
+  assert.equal(await page.locator('.item-pins button').count(),0)
+  assert(!requests.some(url=>url.includes('/big/missing-')),'The overview fetched Items past its budget')
   assert.deepEqual(errors,[])
   console.log('Collection overview, reader, map, timeline, assets and catalog limits passed')
 }finally{

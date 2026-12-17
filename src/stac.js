@@ -129,9 +129,12 @@ function collectionColor(doc){
   if(colors.size===1)return colors.values().next().value
 }
 
-export class CollectionLimitError extends Error {
-  constructor(){super('This catalog exceeds the limit of 50 collections. Open a smaller catalog.')}
-}
+// Discovery stops after this many Collections. Each costs at least one request.
+export const maxCollections=500
+// The overview loads Items listed one link per request only up to this many requests in all.
+// Larger Collections show their extent until opened. A rel="items" bundle is one request.
+const overviewItemRequests=200
+const hasBundle=collection=>collection.source.links.some(l=>l.rel==='items'&&isJSON(l))
 
 // Thumbnail assets (role or key "thumbnail") are not image assets of their own. Each one serves
 // the asset whose key it starts with, or the only asset when there is just one of each.
@@ -149,13 +152,16 @@ function withThumbnails(assets){
 export async function loadCatalog(entry){
   const root=await documentAt(resolveHref(String(entry)))
   const collections=[],warnings=[],seen=new Set(),ids=new Set(),requests=new Map()
-  let count=0
+  let truncated=false
   async function discover(row){
     if(seen.has(row.url))return
     seen.add(row.url)
     const {doc,links,assets,url}=row
     if(doc.type==='Collection'){
-      if(++count>50)throw new CollectionLimitError()
+      if(collections.length>=maxCollections){
+        truncated=true
+        return
+      }
       const [from,to]=doc.extent?.temporal?.interval?.[0]||[]
       const id=ids.has(doc.id)?url:doc.id||url
       ids.add(id)
@@ -167,7 +173,10 @@ export async function loadCatalog(entry){
       })
     }
     if(doc.type==='Catalog'||doc.type==='Collection'){
-      for await(const child of children(row,false,warnings,requests))await discover(child)
+      for await(const child of children(row,false,warnings,requests)){
+        await discover(child)
+        if(truncated)break
+      }
     }
   }
   await discover(root)
@@ -185,6 +194,15 @@ export async function loadCatalog(entry){
       Number(b.href===collection.preview?.href)-Number(a.href===collection.preview?.href))
   }
   collections.forEach(indexImageAssets)
+
+  // In catalog order, mark the Collections whose Items the overview can afford to load.
+  let budget=overviewItemRequests
+  for(const collection of collections){
+    const {links}=collection.source
+    const cost=hasBundle(collection)?0:links.filter(l=>l.rel==='item').length
+    collection.inOverview=cost<=budget
+    if(collection.inOverview)budget-=cost
+  }
 
   // Items load on demand: a Collection page needs only its own Items. Each Item is one
   // passage of the Collection's reader, in the Collection's Item link order: the archive
@@ -211,27 +229,41 @@ export async function loadCatalog(entry){
     return loading.get(collection)
   }
 
-  // The overview needs every Item. Each one lists the Collections it belongs to.
-  // items is filled in place so callers can keep a reference to it.
+  // The overview needs every Item it loads. Each one lists the Collections it belongs to.
+  // items is filled in place so callers can keep a reference to it. loadAllItems resolves once
+  // bundled Collections are in. moreItems() is then the load of individually linked Items,
+  // or null when there is none left.
   const items=[]
-  let allItems
+  let allItems,pending=null
+  function collect(){
+    // Keep catalog order independent of the order in which bundles finish.
+    const byURL=new Map()
+    for(const collection of collections.filter(c=>c.inOverview))for(const item of collection.items){
+      if(!byURL.has(item.url))byURL.set(item.url,{...item,collections:[]})
+      byURL.get(item.url).collections.push(collection)
+    }
+    items.splice(0,items.length,...byURL.values())
+  }
   function loadAllItems(){
     return allItems??=(async()=>{
-      await pool(collections,6,loadItems)
-      // Keep catalog order independent of the order in which bundles finish.
-      const byURL=new Map()
-      for(const collection of collections)for(const item of collection.items){
-        if(!byURL.has(item.url))byURL.set(item.url,{...item,collections:[]})
-        byURL.get(item.url).collections.push(collection)
-      }
-      items.push(...byURL.values())
+      const overview=collections.filter(c=>c.inOverview)
+      await pool(overview.filter(hasBundle),6,loadItems)
+      collect()
+      const linked=overview.filter(c=>!hasBundle(c))
+      if(linked.length)pending=pool(linked,6,loadItems).finally(()=>{
+        collect()
+        pending=null
+      }).catch(error=>{
+        allItems=null
+        throw error
+      })
       return items
     })().catch(error=>{
       allItems=null
       throw error
     })
   }
-  return {root:root.doc,collections,items,warnings,loadItems,loadAllItems}
+  return {root:root.doc,collections,items,warnings,truncated,loadItems,loadAllItems,moreItems:()=>pending}
 }
 
 const position=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[1])<=90

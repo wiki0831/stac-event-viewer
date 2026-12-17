@@ -1,5 +1,5 @@
 import './styles/site.css'
-import {loadCatalog,CollectionLimitError} from './stac.js'
+import {loadCatalog,maxCollections} from './stac.js'
 import {period} from './dates.js'
 import {$} from './ui/dom.js'
 import {icon} from './ui/icons.js'
@@ -61,7 +61,7 @@ async function load(){
   showCatalog(catalog.root)
   viewer=setupViewer((path,jump)=>visit(path,jump))
   gallery=setupGallery(collections,(path,jump)=>visit(path,jump),viewer)
-  mapView.setupMap({items,visit:href=>visit(href),jump:id=>reading?.jump(id)})
+  mapView.setupMap({items,collections,visit:href=>visit(href),jump:id=>reading?.jump(id)})
 }
 
 // Keep the address on the Item being read, without adding history entries.
@@ -159,7 +159,10 @@ function linkedAsset(d,itemId,key){
 let readerCode
 const readerModule=()=>readerCode??=import('./ui/collection-view.js').catch(error=>{readerCode=null;throw error})
 
-const problem=()=>catalog.warnings.length?'Some catalog resources could not be loaded.':''
+const problem=()=>[
+  catalog.truncated&&`Showing the first ${maxCollections} collections.`,
+  catalog.warnings.length&&'Some catalog resources could not be loaded.'
+].filter(Boolean).join(' ')
 
 async function loadSelected(request){
   const collection=currentCollection(collections)
@@ -178,6 +181,15 @@ async function loadSelected(request){
   }
 }
 
+// Redraw the overview's timeline and map with Items that arrived after it was drawn.
+function refreshOverview(){
+  warnings.textContent=problem()
+  archiveScroll=timelineRows().scrollTop
+  dial?.disconnect()
+  showTimeline()
+  mapView.drawView()
+}
+
 // jump: scroll to the linked passage even when the Collection is already open.
 async function render(jump=false){
   mapView.closePopup()
@@ -188,7 +200,14 @@ async function render(jump=false){
   if(request!==requestId)return
   // The overview and the all-Collections gallery show every Item, so load them only here.
   if(!d){
-    try{await catalog.loadAllItems()}catch(error){console.error(error)}
+    try{
+      await catalog.loadAllItems()
+      // Individually linked Items can be slow. The overview draws now and adds them when they
+      // arrive. The Asset view waits, so its grid does not change under the reader.
+      const more=catalog.moreItems()
+      if(more&&currentRoute().assets)await more
+      else more?.then(()=>{if(request===requestId)refreshOverview()},error=>console.error(error))
+    }catch(error){console.error(error)}
     if(request!==requestId)return
     warnings.textContent=problem()
   }
@@ -244,7 +263,7 @@ async function start(){
     console.error(e)
     readerView.hidden=false
     assetView.hidden=true
-    results.textContent=e instanceof CollectionLimitError?e.message:'Catalog unavailable.'
+    results.textContent='Catalog unavailable.'
     panel.hidden=true
     return
   }

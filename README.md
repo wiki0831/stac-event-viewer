@@ -57,7 +57,7 @@ Use `&sortby=-start` for newest first, `&sortby=end` for earliest end, or `&sort
 
 ## Catalog layout
 
-Open any STAC Catalog or Collection. The viewer reads only fields defined by the STAC specification and needs no extensions or custom fields. It follows `child` links to nested Catalogs and Collections and `item` links to individual Items. It loads all Items for the overview and supports up to 50 Collections. Items with the same canonical URL appear once in the overview.
+Open any STAC Catalog or Collection. The viewer reads only fields defined by the STAC specification and needs no extensions or custom fields. It follows `child` links to nested Catalogs and Collections and `item` links to individual Items. It reads up to 500 Collections and says so when it stops there. The overview loads every Item from a Collection’s `items` link (a GeoJSON FeatureCollection, one request each) and individually linked Items up to 200 requests in all. Collections beyond that show their temporal and spatial extent until opened. Items with the same canonical URL appear once in the overview.
 
 A Collection can set its display color with an optional top-level field such as `"color": "#3465ab"`. This takes precedence over namespaced fields like `display:color` and nested metadata like `"category": {"color": "#3465ab"}`. The viewer accepts six-digit hex colors. If no valid color is available or metadata colors disagree, it picks a stable palette color from the Collection ID.
 
