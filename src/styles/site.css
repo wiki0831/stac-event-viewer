@@ -122,10 +122,12 @@ header .wrap{padding:18px 0;justify-content:space-between;gap:24px}
   padding-inline:max(var(--content-inset),50% - var(--article-width) / 2);
   background:var(--ink-deep);color:var(--on-ink);border-block-color:var(--ink-border) var(--ink-deepest)
 }
-#collection-footer{
+#collection-footer,#collection-header{
   --nav-accent:var(--orange);--nav-hover:var(--hover);
   max-width:var(--article-width);margin:36px auto 0
 }
+/* The header bar replaces the panel's nav only when the map sits beside the story. */
+#collection-header{display:none;margin:0 auto 28px}
 .browse-controls{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%}
 .collection-picker{position:relative;min-width:0;max-width:360px;border:1px solid var(--ink);border-radius:var(--radius);font:bold var(--text-md) var(--font-mono)}
 .collection-picker::before,.collection-picker::after,.collection-nav a[rel]::before{
@@ -240,14 +242,17 @@ article img{max-width:100%;display:block;border:9px solid var(--cream);box-shado
   #panel.pinned{right:auto;bottom:0;width:40%;display:flex;flex-direction:column;background:var(--ink);border-right:3px solid var(--ink-deepest);pointer-events:auto}
   #panel.pinned #map{flex:1;height:auto;max-height:none}
   #panel.pinned #map-divider{display:none}
-  #panel.pinned #panel-nav{transform:none;visibility:visible}
+  #panel.pinned .nav-drawer{display:none}
+  /* It stays below the page header and slides up behind it while reading down, as the panel's nav does. */
+  #panel.pinned~#content #collection-header{display:grid;position:sticky;top:var(--header-height,0px);z-index:2;background:var(--paper)}
+  #panel.pinned.reading~#content #collection-header:not(:focus-within){transform:translateY(-100%);visibility:hidden}
   #panel.pinned~#content{width:auto;margin:0 var(--content-inset) 0 calc(40% + var(--content-inset))}
 }
 /* Keep the article stationary while the nav slides behind the timeline. */
 .nav-drawer{overflow:hidden}
 .reading #panel-nav:not(:focus-within){transform:translateY(-100%);visibility:hidden}
 @media(prefers-reduced-motion:no-preference){
-  #panel-nav{transition:transform 120ms ease-out,visibility 120ms}
+  #panel-nav,#collection-header{transition:transform 120ms ease-out,visibility 120ms}
 }
 /* A passage's date label. The asset preview's caption uses the same style. */
 [data-passage],#gallery dialog .asset-location{color:var(--muted);font:bold var(--text-md)/1.5 var(--font-mono);letter-spacing:var(--tracking-caps);text-transform:uppercase}
@@ -278,7 +283,14 @@ article img{max-width:100%;display:block;border:9px solid var(--cream);box-shado
 }
 
 article h2{font:italic bold clamp(27px,3vw,36px)/1.1 var(--font-serif);margin:1.6em 0 .6em;letter-spacing:-.03em}
-[data-passage]+div>h2:first-child{margin-top:.45em}
+[data-passage]+div>h2:first-child,[data-passage]+.properties+div>h2:first-child{margin-top:.45em}
+.properties{margin:0 0 1em;font:var(--text-md) var(--font-mono)}
+.properties summary{cursor:pointer;color:var(--muted);border-radius:var(--radius)}
+.properties summary:hover{color:var(--orange)}
+.properties dl{display:grid;grid-template-columns:minmax(8em,max-content) 1fr;gap:4px 16px;margin:8px 0 0;padding:8px 0;border-block:1px solid var(--line)}
+.properties dt{color:var(--muted);overflow-wrap:anywhere}
+.properties dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.properties pre{margin:0;max-height:16em;overflow:auto;font:inherit;white-space:pre-wrap}
 .item-index{border-block:1px solid var(--line);padding:12px 0;margin:24px 0;font:bold var(--text-md) var(--font-mono)}
 .item-index summary{cursor:pointer;border-radius:var(--radius)}
 .item-index summary,.item-index>.read-time{color:var(--orange)}

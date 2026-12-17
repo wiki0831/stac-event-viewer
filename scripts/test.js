@@ -52,11 +52,12 @@ try{
       return result
     })
     assert(sticky.scrollY>0 && sticky.top===0 && Math.abs(sticky.gap)<1,JSON.stringify(sticky))
-    const [picker,mapTab,prev,overview,next]=await Promise.all(
-      ['.collection-picker select','#viewer-tab','#panel-nav [rel=prev]','#panel-nav [data-archive]','#panel-nav [rel=next]'].map(selector=>
-        page.locator(selector).boundingBox()))
-    // From 1100px the map and timeline sit beside the story, so they no longer line up with the header or footer.
+    // From 1100px the map and timeline sit beside the story, so the nav moves to the top of the story.
     const sideBySide=page.viewportSize().width>=1100
+    const nav=sideBySide?'#collection-header':'#panel-nav'
+    const [picker,mapTab,prev,overview,next]=await Promise.all(
+      ['.collection-picker select','#viewer-tab',nav+' [rel=prev]',nav+' [data-archive]',nav+' [rel=next]'].map(selector=>
+        page.locator(selector).boundingBox()))
     if(page.viewportSize().width>740){
       if(!sideBySide)await checkTimelineAlignment()
       const before=await mapHeight()
@@ -74,7 +75,7 @@ try{
       assert(await page.locator('#tabs').isHidden())
       assert(await page.locator('#collection-title').isHidden())
       assert(picker.width>page.viewportSize().width*.9)
-      const bars=await page.locator('.collection-nav').evaluateAll(navs=>navs.map(nav=>{
+      const bars=await page.locator('.collection-nav').evaluateAll(navs=>navs.filter(nav=>nav.offsetParent).map(nav=>{
         const [prev,next]=[...nav.querySelectorAll('a[rel] > span')].map(s=>s.getBoundingClientRect())
         const center=nav.querySelector('[data-archive]').getBoundingClientRect()
         return {left:prev.left,right:innerWidth-next.right,center:center.left+center.width/2,height:nav.offsetHeight}
@@ -89,8 +90,8 @@ try{
     assert(prev.x<overview.x && overview.x<next.x)
     const footer=await page.locator('#collection-footer a').evaluateAll(links=>
       links.map(link=>link.getBoundingClientRect().x))
-    if(!sideBySide)for(const [i,link] of [prev,overview,next].entries()){
-      assert(Math.abs(link.x-footer[i])<1,'Timeline and footer links should line up')
+    for(const [i,link] of [prev,overview,next].entries()){
+      assert(Math.abs(link.x-footer[i])<1,'Top and footer nav links should line up')
     }
   }
   page.setDefaultTimeout(12000)
@@ -240,8 +241,8 @@ try{
   assert.equal(await page.locator('article a[href="https://example.org/notes.html"]').count(),1)
   assert.equal(await page.locator('article script').count(),0)
   assert.equal(await page.locator('[data-passage]').count(),2)
-  // A photo the description does not show goes above it, and a heading leaves the marker the date.
-  assert.match(await page.locator('[data-passage="one"] + figure img').getAttribute('src'),/\/north\/cover\.png$/)
+  // An image asset the description does not show goes above it, and a heading leaves the marker the date.
+  assert.match(await page.locator('[data-passage="one"] + .properties + figure img').getAttribute('src'),/\/north\/cover\.png$/)
   assert.equal(await page.locator('[data-passage="one"]').innerText(),'JAN 2, 2020')
   // The index names each Item, which the timeline shows only by date.
   assert.equal(await page.locator('.item-index summary').innerText(),'2 items · 1 min read')
@@ -264,7 +265,9 @@ try{
   assert.equal(await page.locator('#timeline input').getAttribute('aria-valuetext'),'Jul 2, 2020 – Jul 6, 2020 · A stop')
   // The ruler always labels the selected passage with its full date.
   assert.equal(await page.locator('.ruler .current').innerText(),'Jul 2, 2020 – Jul 6, 2020')
-  assert.equal(path(),'/collections/north/items/one')
+  // The address follows the Item being read, keeping the catalog in the query.
+  assert.equal(path(),'/collections/north/items/stop')
+  assert(new URL(page.url()).searchParams.has('catalog'))
   await page.locator('figure button').click()
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='A stop')
   await page.locator('figure button').click()
@@ -275,14 +278,14 @@ try{
   assert.equal(await pickerSelect.locator('option:checked').innerText(),'Northbound')
   assert.equal(await activeControl().getAttribute('id'),'gallery-tab')
   assert.equal(await page.locator('#viewer-tab').innerText(),'Collection')
-  assert.equal(await page.locator('#photos .print').count(),1)
+  assert.equal(await page.locator('#asset-grid .print').count(),1)
   // The tile shows the Item's thumbnail. View shows the full asset. The tile gets its src
   // from an IntersectionObserver callback, so wait for it.
   await page.waitForSelector('.print img[src]')
   assert.match(await page.locator('.print img').getAttribute('src'),/cover-thumb\.png$/)
   await page.locator('.print-actions button').click()
   await page.waitForSelector('dialog[open]')
-  assert.match(await page.locator('.asset-view>img').getAttribute('src'),/\/cover\.png$/)
+  assert.match(await page.locator('.asset-view>img:not(.asset-side)').getAttribute('src'),/\/cover\.png$/)
   // A located asset shows its Item on a small map beside the preview.
   await page.locator('.asset-mini svg').waitFor()
   assert.equal(await page.locator('.asset-location').textContent(),'Jan 2, 2020 · First day')
@@ -383,37 +386,95 @@ try{
   const shared=docs['/collections/south/items'].features.at(-1)
   shared.assets={cover:{href:'../../north/cover.png'},extra:{href:'../../south/extra.png'}}
   await page.goto(at('assets','catalog.json'))
-  await page.waitForSelector('#photos .print')
+  await page.waitForSelector('#asset-grid .print')
   const mapRequests=()=>page.evaluate(()=>performance.getEntriesByType('resource')
     .filter(entry=>entry.name.includes('maplibre-gl')).length)
   assert.equal(await mapRequests(),0,'Opening Asset directly should skip MapLibre')
-  assert.equal(await page.locator('#photos .print').count(),2)
-  await page.locator('#photos button').first().click()
-  assert.equal(await page.locator('#photo-collections a').count(),2)
+  assert.equal(await page.locator('#asset-grid .print').count(),2)
+  await page.locator('#asset-grid button').first().click()
+  assert.equal(await page.locator('#asset-collections a').count(),2)
+  // The neighbors wait outside the frame, not on top of the image.
+  assert(await page.evaluate(()=>{
+    const frame=document.querySelector('.asset-view').getBoundingClientRect()
+    return [...document.querySelectorAll('.asset-side')].every(img=>{
+      const box=img.getBoundingClientRect()
+      return box.right<=frame.left||box.left>=frame.right
+    })
+  }))
+  // Send native touch input over the photo, away from the inset map.
+  const desktop=page.viewportSize()
+  await page.setViewportSize({width:390,height:840})
+  const session=await page.context().newCDPSession(page)
+  await session.send('Emulation.setTouchEmulationEnabled',{enabled:true})
+  const counter=page.locator('dialog nav span')
+  async function swipe(x,y,endX,endY){
+    const touch=(type,touchPoints)=>session.send('Input.dispatchTouchEvent',{type,touchPoints})
+    await touch('touchStart',[{x,y}])
+    await touch('touchMove',[{x:endX,y:endY}])
+    await touch('touchEnd',[])
+  }
+  await swipe(280,220,260,220)
+  // A mostly vertical drag does not change the asset. Upward does nothing.
+  await swipe(280,370,220,220)
+  assert.equal(await counter.innerText(),'1 / 2')
+  // A swipe slides the image out before the next one shows, so wait for the count.
+  const counted=text=>page.waitForFunction(t=>document.querySelector('dialog nav span').textContent===t,text)
+  await swipe(280,220,90,230)
+  await counted('2 / 2')
+  // The address names the open asset.
+  const swipedTo=new URL(page.url()).searchParams.get('asset')
+  assert(swipedTo)
+  await swipe(90,230,280,220)
+  await counted('1 / 2')
+  assert.notEqual(new URL(page.url()).searchParams.get('asset'),swipedTo)
+  // A short pull down springs back. A longer one closes the preview.
+  await swipe(200,300,200,360)
+  await page.waitForTimeout(300)
+  assert(await page.locator('#gallery dialog[open]').isVisible())
+  await swipe(200,300,190,480)
+  await page.waitForSelector('#gallery dialog[open]',{state:'detached'})
+  await page.waitForFunction(()=>!new URLSearchParams(location.search).has('asset'))
+  await page.locator('#asset-grid button').first().click()
+  await session.send('Emulation.setTouchEmulationEnabled',{enabled:false})
+  await session.detach()
+  await page.setViewportSize(desktop)
+  // The link reopens the asset, and closing drops it from the address.
+  await page.reload()
+  await page.waitForSelector('#gallery dialog[open]')
+  assert.equal(await counter.innerText(),'1 / 2')
   await page.keyboard.press('Escape')
-  await page.locator('#photos a').first().click()
+  // The dialog's close event, which clears the address, fires after the key.
+  await page.waitForFunction(()=>!new URLSearchParams(location.search).has('asset'))
+  assert(new URL(page.url()).searchParams.has('catalog'))
+  await page.locator('#asset-grid a').first().click()
   await page.waitForSelector('article img')
   await waitForMarkers(1)
+  // The link names the asset by its key and the reader scrolls to that image.
+  assert(new URL(page.url()).searchParams.get('asset'))
+  assert(await page.evaluate(()=>{
+    const top=[...document.querySelectorAll('article [data-asset]')].map(el=>el.getBoundingClientRect().top)
+    return top.some(y=>y>=0&&y<innerHeight)
+  }))
   assert(await mapRequests()>0)
-  assert.equal(await page.locator('#photos .print').count(),0)
+  assert.equal(await page.locator('#asset-grid .print').count(),0)
   assert(await page.locator('#tabs').isHidden())
   await page.setViewportSize({width:1280,height:800})
   await page.click('#gallery-tab')
   assert.equal(await activeControl().getAttribute('id'),'gallery-tab')
-  assert.equal(await page.locator('#photos .print').count(),1)
+  assert.equal(await page.locator('#asset-grid .print').count(),1)
   await page.setViewportSize({width:390,height:840})
   assert(await pickerSelect.isVisible())
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   await pickerSelect.selectOption({label:'All'})
-  await page.locator('#photos .print').nth(1).waitFor()
+  await page.locator('#asset-grid .print').nth(1).waitFor()
   assert.equal(path(),'/assets')
   assert.equal(await page.locator('.collection-picker strong').innerText(),'All')
   await pickerSelect.selectOption({label:'Northbound'})
-  await page.waitForFunction(()=>document.querySelectorAll('#photos .print').length===1)
+  await page.waitForFunction(()=>document.querySelectorAll('#asset-grid .print').length===1)
   assert.equal(path(),'/collections/north/assets')
   assert.equal(await activeControl().getAttribute('id'),'gallery-tab')
   await page.goBack()
-  await page.locator('#photos .print').nth(1).waitFor()
+  await page.locator('#asset-grid .print').nth(1).waitFor()
   assert.equal(await pickerSelect.locator('option:checked').innerText(),'All')
   // The reader also accepts unbundled static catalogs.
   await page.setViewportSize({width:390,height:840})
@@ -481,14 +542,14 @@ try{
   await page.waitForSelector('[data-passage="gauge"][aria-current]')
   await waitForMarkers(1)
   await waitForCenter(11.2)
-  // A photo the description shows inline appears there only.
+  // An image asset the description shows inline appears there only.
   const firstDay=docs['/collections/north/items'].features[0].properties
   firstDay.description+='\n\n![The cover](cover.png)'
   await page.goto(at('collections/north','catalog.json'))
   await page.waitForSelector('article [data-passage]')
   assert.equal(await page.locator('article img[src$="/north/cover.png"]').count(),1)
   assert.equal(await page.locator('article figure img[src$="/north/cover.png"]').count(),0)
-  assert.equal(await page.locator('[data-passage="one"] + div img').getAttribute('alt'),'The cover')
+  assert.equal(await page.locator('[data-passage="one"] + .properties + div img').getAttribute('alt'),'The cover')
   docs['/catalog.json'].links=[{rel:'data',href:'collections'}]
   docs['/collections'].collections=Array.from({length:50},(_,i)=>collectionDoc('s'+i,'Story '+i))
   await page.goto(base+'catalog.json')

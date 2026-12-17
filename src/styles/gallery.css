@@ -1,5 +1,5 @@
 #gallery{padding-top:12px}
-#photos{padding-bottom:64px}
+#asset-grid{padding-bottom:64px}
 .strip{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;--height:clamp(170px,19vw,230px);--limit:410px}
 .print{--ratio:1;position:relative;container-type:inline-size;flex:var(--ratio) 1 calc(var(--height) * var(--ratio));min-width:0;max-width:min(100%,calc(var(--limit) * var(--ratio)));aspect-ratio:var(--ratio);background:var(--paper-shade)}
 .print>:first-child{display:block;position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;border-radius:0}
@@ -8,8 +8,9 @@
 .print .preview-unavailable{display:grid;place-items:center;width:100%;height:100%;padding:8px;text-align:center;overflow-wrap:anywhere;font-size:var(--text-sm);color:var(--muted)}
 .print-view{cursor:zoom-in;background:none}
 /* Two equal buttons along the bottom edge: Read and Enlarge. */
-.print-actions{position:absolute;inset:auto 0 0;display:grid;grid-template-columns:1fr 1fr;background:linear-gradient(transparent,var(--scrim) 45%)}
-.print-actions>*{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:14px 6px 6px;border:0;border-radius:0;background:none;color:var(--on-ink);font:bold var(--text-sm) var(--font-mono);text-decoration:none}
+/* The bar's top padding gives the fade room, so each button centers its label. */
+.print-actions{position:absolute;inset:auto 0 0;display:grid;grid-template-columns:1fr 1fr;padding-top:8px;background:linear-gradient(transparent,var(--scrim) 45%)}
+.print-actions>*{display:flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:6px;border:0;border-radius:0;background:none;color:var(--on-ink);font:bold var(--text-sm) var(--font-mono);text-decoration:none}
 .print-actions>*+*{box-shadow:inset 1px 0 var(--ink-border)}
 .print-actions svg{flex:none;width:18px;height:18px;filter:drop-shadow(0 1px 2px #000)}
 /* Narrow tiles keep the icons and drop the words. */
@@ -22,13 +23,21 @@
  .print-view:hover::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 3px var(--ink)}
 }
 
-#gallery dialog{width:min(1040px,96vw);background:var(--paper);color:var(--ink);border:0;border-radius:var(--radius);overscroll-behavior:contain}
-#gallery dialog::backdrop{background:var(--scrim)}
-/* The asset fills the preview. A located asset gets a small square map in the corner. */
-.asset-view{position:relative}
+/* The preview fills the screen and puts the image first. Reading happens in the reader:
+   one bar along the bottom names the asset and links there. */
+#gallery dialog{
+  position:fixed;inset:0;z-index:10;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;
+  background:var(--ink-deepest);color:var(--on-ink);border:0;border-radius:0;overscroll-behavior:contain;
+  touch-action:pinch-zoom
+}
+#gallery dialog[open]{display:grid;grid-template:auto minmax(0,1fr) auto / minmax(0,1fr) auto}
+/* gallery.js sets --pull from 0 to 1 as the preview is pulled down to close. */
+#gallery dialog[open]{opacity:calc(1 - .6 * var(--pull,0))}
+.asset-view{position:relative;grid-column:1/-1;min-height:0;overflow:hidden}
+/* A located asset gets a small square map at the right of its caption. */
 #gallery dialog .asset-mini{
-  position:absolute;right:12px;bottom:12px;width:128px;aspect-ratio:1;overflow:hidden;
-  border:2px solid var(--cream);border-radius:var(--radius);box-shadow:var(--shadow-lift)
+  position:relative;grid-column:2;grid-row:1/span 3;align-self:center;width:88px;aspect-ratio:1;overflow:hidden;
+  border:2px solid var(--cream);border-radius:var(--radius)
 }
 #gallery dialog .asset-mini button{position:relative;display:block;width:100%;height:100%;padding:0;border:0;border-radius:0;background:var(--paper-shade);overflow:hidden;cursor:zoom-in}
 #gallery dialog .asset-mini button[aria-pressed=true]{cursor:zoom-out}
@@ -43,33 +52,49 @@
 .mini-tiles{position:absolute;inset:0;filter:saturate(.43) contrast(.94)}
 .mini-tiles img{position:absolute;left:0;top:0;width:256px;height:256px;max-width:none}
 .asset-mini svg{pointer-events:none;position:absolute;inset:0;width:100%;height:100%}
-#gallery dialog .asset-view>:is(img,.preview-unavailable){width:100%;height:61dvh;background:var(--ink-deep)}
-#gallery dialog .asset-view>img{display:block;object-fit:contain}
+#gallery dialog .asset-view>:is(img,.preview-unavailable){width:100%;height:100%}
+#gallery dialog .asset-view>img{display:block;object-fit:contain;will-change:transform}
+/* The neighbors sit one width to each side. gallery.js moves all three together. */
+#gallery dialog .asset-side{position:absolute;inset:0;pointer-events:none}
+#gallery dialog .asset-side:not([src]){visibility:hidden}
 #gallery dialog .preview-unavailable{display:grid;place-items:center;color:var(--on-ink)}
-#gallery dialog.unavailable .asset-view>img,#gallery dialog:not(.unavailable) .preview-unavailable{display:none}
+#gallery dialog.unavailable .asset-view>img:not(.asset-side),#gallery dialog:not(.unavailable) .preview-unavailable{display:none}
 /* The caption mirrors a reader passage: label, heading, then where to read it.
    site.css styles the label together with the reader's passage labels. */
-.asset-caption{max-width:var(--article-width);margin:18px 0 6px}
-#gallery dialog .asset-location{margin:0 0 6px}
-#gallery dialog .asset-title{margin:0 0 12px;font:italic bold clamp(21px,2.4vw,27px)/1.2 var(--font-serif);letter-spacing:-.02em;overflow-wrap:anywhere;text-wrap:balance}
-#photo-collections{display:flex;flex-wrap:wrap;gap:6px 20px}
-#photo-collections a{color:var(--orange);font:bold var(--text-md)/1.5 var(--font-mono);text-underline-offset:.15em}
-#photo-collections a::after{content:" →"}
-#photo-collections a:focus-visible{text-decoration:underline}
+.asset-caption{min-width:0;padding:10px max(16px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-bottom));display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:2px 16px}
+.asset-caption>:not(.asset-mini){grid-column:1}
+#gallery dialog .asset-location{margin:0;color:var(--on-ink-muted)}
+#gallery dialog .asset-title{margin:0;min-width:0;font:italic bold var(--text-base)/1.3 var(--font-serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#asset-collections{display:flex;flex-wrap:wrap;gap:2px 16px}
+#asset-collections a{color:var(--peach);font:bold var(--text-md)/1.5 var(--font-mono);text-underline-offset:.15em}
+#asset-collections a::after{content:" →"}
+#asset-collections a:focus-visible{text-decoration:underline}
 @media(hover:hover){
- #photo-collections a:hover{text-decoration:underline}
+ #asset-collections a:hover{text-decoration:underline}
 }
 /* The preview's buttons are the shared control from site.css. */
-#gallery dialog nav{margin-top:12px;justify-content:space-between}
-#gallery dialog nav span{color:var(--muted);font-size:var(--text-md)}
-#gallery dialog form button{margin:0 0 10px auto}
+/* Prev and Next have labels of equal length, so they match in the monospace face.
+   Equal side columns keep the count centered between them. */
+#gallery dialog nav{display:grid;grid-template-columns:1fr auto 1fr;padding:8px max(16px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) 0;align-self:center}
+#gallery dialog nav>:first-child{justify-self:start}
+#gallery dialog nav>:last-child{justify-self:end}
+#gallery dialog nav span{color:var(--on-ink-muted);font-size:var(--text-md);text-align:center}
+/* The shared control, on ink. */
+#gallery dialog :is(nav,form) button{border-color:var(--ink-border);background:var(--ink-deep)}
+@media(hover:hover){
+ #gallery dialog :is(nav,form) button:hover{background:var(--ink-hover);color:var(--on-ink)}
+}
+/* A top bar for Close, clear of the image and of the iPhone's status bar. */
+#gallery dialog form{grid-column:1/-1;display:flex;justify-content:flex-end;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 8px 12px}
+/* The viewer opens with focus on itself, so Close shows no focus ring until the keyboard reaches it. */
+#gallery dialog:focus{outline:0}
 html.viewing-asset{overflow:hidden}
 @media(max-width:740px){
  #gallery{width:94%}
  .strip{gap:4px;--height:32vw;--limit:71vw}
  .strip .print:only-child{--limit:90vw}
- .print{min-width:25%}
- #gallery dialog nav{gap:4px}
- #gallery dialog .asset-mini{width:96px;right:8px;bottom:8px}
+ #gallery dialog[open]{grid-template:auto minmax(0,1fr) auto auto / minmax(0,1fr)}
+ #gallery dialog nav{gap:4px;padding-left:max(16px,env(safe-area-inset-left))}
+ #gallery dialog .asset-mini{width:84px}
  #gallery dialog :is(nav,form) button{font-size:var(--text-xs);padding:8px}
 }

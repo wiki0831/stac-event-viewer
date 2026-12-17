@@ -133,16 +133,16 @@ export class CollectionLimitError extends Error {
   constructor(){super('This catalog exceeds the limit of 50 collections. Open a smaller catalog.')}
 }
 
-// Thumbnail assets (role or key "thumbnail") are not photos of their own. Each one serves
-// the photo whose key it starts with, or the only photo when there is just one of each.
+// Thumbnail assets (role or key "thumbnail") are not image assets of their own. Each one serves
+// the asset whose key it starts with, or the only asset when there is just one of each.
 function withThumbnails(assets){
   const images=assets.filter(a=>a.kind==='image')
   const isThumbnail=a=>a.roles?.includes('thumbnail')||a.key==='thumbnail'
-  const thumbnails=images.filter(isThumbnail),photos=images.filter(a=>!isThumbnail(a))
-  return photos.map(photo=>{
-    const thumbnail=thumbnails.find(t=>t.key.startsWith(photo.key))||
-      (photos.length===1&&thumbnails.length===1?thumbnails[0]:null)
-    return thumbnail?{...photo,thumbnail:thumbnail.href}:photo
+  const thumbnails=images.filter(isThumbnail),primary=images.filter(a=>!isThumbnail(a))
+  return primary.map(asset=>{
+    const thumbnail=thumbnails.find(t=>t.key.startsWith(asset.key))||
+      (primary.length===1&&thumbnails.length===1?thumbnails[0]:null)
+    return thumbnail?{...asset,thumbnail:thumbnail.href}:asset
   })
 }
 
@@ -172,8 +172,8 @@ export async function loadCatalog(entry){
   }
   await discover(root)
 
-  // Index published images from metadata without fetching photos or Markdown.
-  function indexPhotos(collection){
+  // Index published images from metadata without fetching images or Markdown.
+  function indexImageAssets(collection){
     const images=new Map()
     function add(asset,item){
       if(!images.has(asset.href))images.set(asset.href,{...asset,id:asset.href,caption:asset.description,item})
@@ -181,10 +181,10 @@ export async function loadCatalog(entry){
     for(const item of collection.items)for(const asset of withThumbnails(item.assets))add(asset,item)
     for(const asset of withThumbnails(collection.source.assets))add(asset)
     if(collection.preview)add(collection.preview)
-    collection.photos=[...images.values()].sort((a,b)=>
+    collection.imageAssets=[...images.values()].sort((a,b)=>
       Number(b.href===collection.preview?.href)-Number(a.href===collection.preview?.href))
   }
-  collections.forEach(indexPhotos)
+  collections.forEach(indexImageAssets)
 
   // Items load on demand: a Collection page needs only its own Items. Each Item is one
   // passage of the Collection's reader, in the Collection's Item link order: the archive
@@ -197,13 +197,13 @@ export async function loadCatalog(entry){
         if(row.doc.type!=='Feature')continue
         const {doc,url,assets}=row
         const p=doc.properties||{}
-        items.push({id:String(doc.id),url,assets,title:p.title||doc.id,description:p.description,
+        items.push({id:String(doc.id),url,assets,title:p.title||doc.id,description:p.description,properties:p,
           geometry:doc.geometry,start:p.datetime||p.start_datetime,end:p.datetime||p.end_datetime||p.start_datetime})
       }
       collection.items=items
       collection.passages=passageFeatures(items.map(item=>({id:item.id,title:item.title,
         geometry:item.geometry,from:item.start,to:item.end})))
-      indexPhotos(collection)
+      indexImageAssets(collection)
     })().catch(error=>{
       loading.delete(collection)
       throw error

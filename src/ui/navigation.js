@@ -13,8 +13,10 @@ export const catalogURL=()=>new URL(new URLSearchParams(location.search).get('ca
 //   /assets                         every Collection's assets
 //   /collections/{id}               one Collection
 //   /collections/{id}/items/{id}    a passage, with ?point=n for one point of a MultiPoint
-//   /collections/{id}/assets        one Collection's assets
-// ?catalog, ?sortby and ?photo stay in the query.
+//                                   or ?asset={key} for one of its image assets
+//   /collections/{id}/assets        one Collection's assets, with ?item={id}&asset={key}
+//                                   while one is open in the preview
+// ?catalog and ?sortby stay in the query.
 export function currentRoute(){
   const route={collection:null,item:null,assets:false}
   if(!location.pathname.startsWith(base))return route
@@ -34,7 +36,7 @@ export function currentRoute(){
   return route
 }
 
-const routeParams=['point','photo']
+const routeParams=['point','asset','item','collection']
 const idOf=value=>typeof value==='string'?value:value?.id
 
 function pathFor(collection,item,assets){
@@ -45,12 +47,12 @@ function pathFor(collection,item,assets){
   return base+segments.map(encodeURIComponent).join('/')
 }
 
-// Link to a view. collection and item are objects with an id, or ids.
-export function routeLink({collection,item,point,assets=false,photo}={}){
+// Link to a view. collection and item are objects with an id, or ids. asset is an asset key.
+export function routeLink({collection,item,point,asset,assets=false}={}){
   const params=new URLSearchParams(location.search)
   for(const key of routeParams)params.delete(key)
   if(Number.isInteger(point))params.set('point',point)
-  if(photo)params.set('photo',photo)
+  if(asset)params.set('asset',asset)
   return pathFor(idOf(collection),idOf(item),assets)+(params.size?'?'+params:'')
 }
 

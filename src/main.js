@@ -54,7 +54,16 @@ async function load(){
   mapView.setupMap({items,visit:href=>visit(href),jump:id=>reading?.jump(id)})
 }
 
+// Keep the address on the Item being read, without adding history entries.
+// A link already on this Item keeps its query, such as ?point.
+function syncPath(passage){
+  const route=currentRoute()
+  if(!selected||route.collection!==selected.id||route.item===(passage?.id??null))return
+  history.replaceState(history.state,'',collectionLink(selected,passage))
+}
+
 function showPassage(passage,explicit){
+  syncPath(passage)
   dial?.selectPassage(passage)
   mapView.showPassage(passage,explicit)
 }
@@ -63,7 +72,10 @@ const mapCallbacks={
   ready:mapView.mapReady,
   following:mapView.following,
   showPassage,
-  showWholeCollection:mapView.showWholeCollection,
+  showWholeCollection(){
+    syncPath(null)
+    mapView.showWholeCollection()
+  },
   showRoute:mapView.showRoute,
 }
 
@@ -108,6 +120,12 @@ function linkedPassage(d,params){
   const coordinates=geometry?.type==='MultiPoint'&&/^\d+$/.test(index??'')&&geometry.coordinates[Number(index)]
   if(coordinates)mapView.focusPoint(id,coordinates)
   return id
+}
+
+// Resolve ?asset={key} to the image it names in the linked Item, or in the Collection itself.
+function linkedAsset(d,itemId,key){
+  const asset=key&&d.imageAssets.find(a=>a.key===key&&a.item?.id===itemId)
+  return asset&&results.querySelector(`[data-asset="${CSS.escape(asset.href)}"]`)
 }
 
 const readerModule=()=>import('./ui/collection-view.js')
@@ -175,10 +193,9 @@ async function render(jump=false){
   if(d){
     reading=renderCollection(d,results,mapCallbacks)
     const params=new URLSearchParams(location.search)
-    const photo=params.get('photo')
     const passageId=linkedPassage(d,params)
-    const found=photo&&reading.jumpPhoto(photo)
-    if(!found&&passageId)reading.jump(passageId)
+    const asset=linkedAsset(d,passageId,params.get('asset'))
+    if(passageId||asset)reading.jump(passageId,asset)
   }else results.textContent=collections.length?'':'No collections found.'
   if(!await mapView.drawView()||token!==version||!d)return
   reading?.track()
@@ -193,8 +210,17 @@ async function start(){
   const route=currentRoute()
   if(!route.assets)mapView.loadLibrary().catch(()=>{})
   if(route.collection)readerModule().catch(()=>{})
+  // The Asset view shows while the catalog loads, so the empty map never flashes.
+  const assetView=$('#gallery')
+  if(route.assets){
+    readerView.hidden=true
+    assetView.hidden=false
+    $('#asset-grid').textContent='Loading assets…'
+  }
   try{await load()}catch(e){
     console.error(e)
+    readerView.hidden=false
+    assetView.hidden=true
     results.textContent=e instanceof CollectionLimitError?e.message:'Catalog unavailable.'
     panel.hidden=true
     return

@@ -47,11 +47,11 @@ Views are paths that follow the STAC API layout:
 | `/collections/{collection-id}/items/{item-id}` | An Item in that Collection |
 | `/collections/{collection-id}/assets` | That Collection's assets |
 
-Clicking a MultiPoint marker adds a zero-based coordinate index such as `?point=1` for the second point. The viewer centers on that coordinate. `?catalog=`, `?sortby=` and `?photo=` stay in the query.
+Clicking a MultiPoint marker adds a zero-based coordinate index such as `?point=1` for the second point. The viewer centers on that coordinate. `?asset={key}` on an Item or Collection link scrolls to that image asset. In the Asset view, the open preview adds `?item={item-id}&asset={key}` (and `collection={id}` on `/assets`), so the link reopens it. `?catalog=` and `?sortby=` stay in the query.
 
 ## Sort Collections
 
-The timeline starts in catalog order. The dropdown sorts Collection rows, gallery photos and navigation. Item diamonds stay chronological. Date sorts use the first temporal interval, with missing dates last. **End · latest** puts ongoing Collections marked Present first. **End · earliest** puts dated ends before Present. Duration counts days through today for open intervals.
+The timeline starts in catalog order. The dropdown sorts Collection rows, gallery assets and navigation. Item diamonds stay chronological. Date sorts use the first temporal interval, with missing dates last. **End · latest** puts ongoing Collections marked Present first. **End · earliest** puts dated ends before Present. Duration counts days through today for open intervals.
 
 Use `&sortby=-start` for newest first, `&sortby=end` for earliest end, or `&sortby=-duration` for longest first. Omit `sortby` for catalog order. Sorting runs in the browser without additional requests.
 

@@ -16,7 +16,7 @@ export function reader(article,passagesById,activate,showCollection){
   const anchors=Array.from(article.querySelectorAll('[data-passage]'))
   const anchorsById=new Map(anchors.map(anchor=>[anchor.dataset.passage,anchor]))
   let current, jumpY, target
-  // Lazy photos above a deep link can expand after the initial scroll.
+  // Lazy images above a deep link can expand after the initial scroll.
   // Keep the target aligned only while the reader stays at that scroll position.
   const layout=new ResizeObserver(()=>{
     if(jumpY===undefined||scrollY!==jumpY||!article.isConnected)return
@@ -35,21 +35,12 @@ export function reader(article,passagesById,activate,showCollection){
     const feature=passagesById.get(anchor.dataset.passage)
     activate(feature,explicit)
   }
-  function jump(id){
+  // element: scroll to this part of the passage, such as an image, instead of its start.
+  function jump(id,element){
     const anchor=anchorsById.get(id)
-    if(!anchor)return
-    select(anchor,true)
-    align(anchor)
-  }
-  function jumpPhoto(id){
-    const photo=Array.from(article.querySelectorAll('[data-photo]')).find(el=>el.dataset.photo===id)
-    if(!photo)return
-    const preceding=anchors.findLast(a=>a.compareDocumentPosition(photo)&Node.DOCUMENT_POSITION_FOLLOWING)
-    select(preceding||anchors[0],true)
-    photo.tabIndex=-1
-    photo.focus({preventScroll:true})
-    align(photo)
-    return true
+    if(!anchor&&!element)return
+    if(anchor)select(anchor,true)
+    align(element||anchor)
   }
   function align(element){
     target=element
@@ -89,7 +80,7 @@ export function reader(article,passagesById,activate,showCollection){
     }
     select(anchors[Math.max(0,low-1)])
   }
-  return {jump,jumpPhoto,track,disconnect:release}
+  return {jump,track,disconnect:release}
 }
 
 export function atCollectionTitle(inset=readerInset()){

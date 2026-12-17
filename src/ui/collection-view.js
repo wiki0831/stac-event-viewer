@@ -14,7 +14,7 @@ function markdownPart(text,base){
   for(const img of template.content.querySelectorAll('img')){
     try{
       img.loading='lazy'
-      img.src=img.dataset.photo=resolveHref(img.getAttribute('src'),base)
+      img.src=img.dataset.asset=resolveHref(img.getAttribute('src'),base)
     }catch{img.replaceWith('Image unavailable')}
   }
   for(const a of template.content.querySelectorAll('a[href]')){
@@ -28,6 +28,29 @@ function markdownPart(text,base){
   return part
 }
 
+// A collapsed list of metadata fields, shown beside a title. Nested values show as JSON.
+function propertyList(fields){
+  const entries=Object.entries(fields).filter(([,value])=>value!=null&&value!=='')
+  if(!entries.length)return []
+  const details=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('dl')
+  details.className='properties'
+  summary.textContent='Details · '+entries.length
+  for(const [key,value] of entries){
+    const term=document.createElement('dt'),definition=document.createElement('dd')
+    term.textContent=key
+    if(typeof value==='object'){
+      const pre=document.createElement('pre')
+      pre.textContent=JSON.stringify(value,null,1)
+      definition.append(pre)
+    }else definition.textContent=String(value)
+    list.append(term,definition)
+  }
+  details.append(summary,list)
+  return [details]
+}
+
+const omit=(doc,keys)=>Object.fromEntries(Object.entries(doc).filter(([key])=>!keys.includes(key)))
+
 function passageMarker(passage){
   const marker=document.createElement('div')
   const date=passageDate(passage)
@@ -38,12 +61,12 @@ function passageMarker(passage){
 }
 
 // Asset hrefs are already absolute.
-function photoFigure(photo){
+function assetFigure(asset){
   const figure=document.createElement('figure'),img=new Image()
-  figure.dataset.photo=photo.id
-  img.alt=photo.alt??photo.title??photo.key??''
+  figure.dataset.asset=asset.href
+  img.alt=asset.alt??asset.title??asset.key??''
   img.loading='lazy'
-  img.src=photo.href
+  img.src=asset.href
   figure.append(img)
   return figure
 }
@@ -103,27 +126,28 @@ export function renderCollection(d,host,map){
     words+=part.textContent.match(/\S+/g)?.length||0
     return part
   }
-  const photos=new Map()
-  for(const photo of d.photos){
-    if(!photos.has(photo.item))photos.set(photo.item,[])
-    photos.get(photo.item).push(photo)
+  const imageAssets=new Map()
+  for(const asset of d.imageAssets){
+    if(!imageAssets.has(asset.item))imageAssets.set(asset.item,[])
+    imageAssets.get(asset.item).push(asset)
   }
-  // A photo the description shows inline appears only there. The others go above the description.
-  function section(markdown,base,assetPhotos=[]){
+  // An image asset the description shows inline appears only there. The others go above the description.
+  function section(markdown,base,assets=[]){
     const part=markdown?text(markdown,base):null
-    const inline=new Set(Array.from(part?.querySelectorAll('img[data-photo]')??[],img=>img.dataset.photo))
-    const figures=assetPhotos.filter(photo=>!inline.has(photo.href)).map(photoFigure)
+    const inline=new Set(Array.from(part?.querySelectorAll('img[data-asset]')??[],img=>img.dataset.asset))
+    const figures=assets.filter(asset=>!inline.has(asset.href)).map(assetFigure)
     return {part,nodes:part?[...figures,part]:figures}
   }
   // The Collection's description and its own images introduce the Items.
-  article.append(...section(d.source.doc.description,d.url,photos.get(undefined)).nodes)
+  article.append(...propertyList(omit(d.source.doc,['type','id','stac_version','title','description','links','assets'])),
+    ...section(d.source.doc.description,d.url,imageAssets.get(undefined)).nodes)
   for(const item of d.items){
     const marker=passageMarker(passagesById.get(item.id))
-    const {part,nodes}=section(item.description,item.url,photos.get(item))
+    const {part,nodes}=section(item.description,item.url,imageAssets.get(item))
     // A description that opens with its own heading names the Item, so the marker needs only the date.
     if(part?.firstElementChild?.matches('h2,h3'))marker.textContent=marker.dataset.date
     const routes=item.assets.filter(isRoute).map(asset=>routeFigure(asset,asset.title||item.title,focusRoute))
-    article.append(marker,...nodes,...routes)
+    article.append(marker,...propertyList(omit(item.properties,['title','description'])),...nodes,...routes)
   }
   if(d.passages.length)article.prepend(itemIndex(article,passagesById,words,id=>reading.jump(id)))
   host.replaceChildren(article)
