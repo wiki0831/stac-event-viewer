@@ -13,10 +13,10 @@ let Marker,ready,popup,deferredFit,pendingFit,pointFocus,collection,extent,shown
 let items=[],visit=()=>{},jump=()=>{}
 const counts=[]
 
-export const pointsOf=geometry=>geometry?.type==='MultiPoint'?geometry.coordinates:
+const pointsOf=geometry=>geometry?.type==='MultiPoint'?geometry.coordinates:
   geometry?.type==='Point'?[geometry.coordinates]:[]
 
-export function pointIndex(geometry,coordinates){
+function pointIndex(geometry,coordinates){
   if(!coordinates)return -1
   return pointsOf(geometry).findIndex(p=>p[0]===coordinates[0]&&p[1]===coordinates[1])
 }
@@ -103,7 +103,8 @@ async function init(){
     tiles:tileSource,
     items:{type:'geojson',data:empty},tracks:{type:'geojson',data:empty}},layers:[
     ...baseLayers(theme),
-    {id:'line',type:'line',source:'tracks',filter:['==','$type','LineString'],paint:{'line-width':5,'line-color':routeColor}},
+    {id:'track-area',type:'fill',source:'tracks',filter:['==','$type','Polygon'],paint:{'fill-color':routeColor,'fill-opacity':0.15}},
+    {id:'line',type:'line',source:'tracks',filter:['!=','$type','Point'],paint:{'line-width':5,'line-color':routeColor}},
     {id:'item-area',source:'items',type:'fill',filter:['==','$type','Polygon'],paint:{'fill-color':['get','color'],'fill-opacity':0.2}},
     {id:'item-line',source:'items',type:'line',filter:['!=','$type','Point'],paint:{'line-width':4,'line-color':['get','color']}},
     {id:'item-point',source:'items',type:'circle',filter:['==','$type','Point'],paint:{

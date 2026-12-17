@@ -34,7 +34,7 @@ export function currentRoute(){
   return route
 }
 
-const routeParams=['view','collections','items','collection','item','point','photo','story','event','moment']
+const routeParams=['point','photo']
 const idOf=value=>typeof value==='string'?value:value?.id
 
 function pathFor(collection,item,assets){
@@ -57,28 +57,12 @@ export function routeLink({collection,item,point,assets=false,photo}={}){
 // Link to a Collection, optionally at an Item or passage and one point of a MultiPoint geometry.
 export const collectionLink=(collection,item,point)=>routeLink({collection,item,point})
 
-// Rewrite links from earlier versions, which kept the view in the query:
-// ?collection=…&item=…, ?story=…&event=…, ?moment=… and ?view=Asset.
-function upgradeLegacyLink(){
-  const params=new URLSearchParams(location.search)
-  const legacy=['collection','item','story','event','moment','view']
-  if(!legacy.some(key=>params.has(key)))return
-  const route=currentRoute()
-  const collection=params.get('collection')??params.get('story')??route.collection
-  const item=params.get('item')??params.get('event')??params.get('moment')??route.item
-  const assets=['Asset','Gallery'].includes(params.get('view'))||route.assets
-  for(const key of legacy)params.delete(key)
-  // Without an extra browser history entry.
-  history.replaceState(history.state,'',pathFor(collection,item,assets)+(params.size?'?'+params:''))
-}
-
 export function currentCollection(collections){
   const id=currentRoute().collection
   return id?collections.find(c=>c.id===id):undefined
 }
 
 export function setupNavigation(render){
-  upgradeLegacyLink()
   const template=document.querySelector('#collection-nav-links')
   for(const nav of document.querySelectorAll('.collection-nav')){
     nav.replaceChildren(template.content.cloneNode(true))

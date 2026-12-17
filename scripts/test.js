@@ -107,45 +107,49 @@ try{
     description:title+' notes.'
   })
   const first=collectionDoc('north','Northbound'),second=collectionDoc('south','Southbound')
+  // A top-level color wins over metadata colors. One unambiguous metadata color is used.
   first.color='#3465ab'
   first.display={color:'#ffffff'}
   second.category={color:'#fa8702'}
   second.extent.temporal.interval=[['2020-05-01T00:00:00Z',null]]
   second.description='Another journey.'
-  first.links.push({rel:'items',href:'north/items.geojson'},{rel:'item',href:'north/one.json'},
+  first.links.push({rel:'items',href:'collections/north/items',type:'application/geo+json'},{rel:'item',href:'north/one.json'},
     {rel:'preview',href:'north/cover.png'})
-  second.links.push({rel:'items',href:'south/items.geojson'})
+  second.links.push({rel:'items',href:'collections/south/items'})
   const docs={
     '/catalog.json':{type:'Catalog',title:'Field notes',links:[
-      {rel:'data',href:'collections.json'},{rel:'child',href:'north/collection.json'},
+      {rel:'data',href:'collections',type:'application/json'},{rel:'child',href:'north/collection.json'},
       {rel:'child',href:'south/collection.json'}]},
-    '/collections.json':{collections:[first,second,{type:'Collection',id:'no-story',links:[{rel:'self',href:'other.json'}]}]},
-    '/north/items.geojson':{type:'FeatureCollection',features:[{
-      type:'Feature',id:'one',links:[{rel:'self',href:'one.json'}],
+    '/collections':{collections:[first,second,{type:'Collection',id:'no-story',links:[{rel:'self',href:'other.json'}]}]},
+    '/collections/north/items':{type:'FeatureCollection',features:[{
+      type:'Feature',id:'one',links:[{rel:'self',href:'../../north/one.json'}],
       properties:{datetime:'2020-01-02T00:00:00Z',title:'First day',
         description:'## First chapter\n\nField notes. [Source](../source.html) and [notes][n].\n\n<script>window.unsafe=true</script>\n\n[n]: ../notes.html'},
       geometry:{type:'Point',coordinates:[11,22]},
-      assets:{cover:{href:'cover.png'},thumb:{href:'cover-thumb.png',roles:['thumbnail']}}
-    },{
-      type:'Feature',id:'stop',links:[{rel:'self',href:'stop.json'}],
+      assets:{cover:{href:'../../north/cover.png'},thumb:{href:'../../north/cover-thumb.png',roles:['thumbnail']}}
+    }],links:[{rel:'next',href:'items?page=2'}]},
+    // The second page of an ItemCollection, found by its rel="next" link.
+    '/collections/north/items?page=2':{type:'FeatureCollection',features:[{
+      type:'Feature',id:'stop',links:[{rel:'self',href:'../../north/stop.json'}],
       properties:{title:'A stop',start_datetime:'2020-07-02T00:00:00Z',end_datetime:'2020-07-06T00:00:00Z',
         description:'## Second chapter\n\nAt the stop.'},
       geometry:{type:'Point',coordinates:[10,23]},
-      assets:{route:{href:'route.geojson',roles:['track']}}
+      assets:{route:{href:'../../north/route.geojson',type:'application/geo+json'}}
     }]},
     '/north/route.geojson':{type:'LineString',coordinates:[[11,22],[10,23]]},
-    '/south/items.geojson':{type:'FeatureCollection',features:[
+    '/collections/south/items':{type:'FeatureCollection',features:[
       {type:'Feature',id:'two',properties:{datetime:'2020-01-02T00:00:00Z',title:'Second day'},
-        links:[{rel:'self',href:'two.json'}],geometry:{type:'Point',coordinates:[11,22]}},
+        links:[{rel:'self',href:'../../south/two.json'}],geometry:{type:'Point',coordinates:[11,22]}},
+      // Without a self link, an Item is still read from the ItemCollection.
       {type:'Feature',id:'three',properties:{datetime:'2021-09-01T00:00:00Z',title:'No location'},
-        links:[{rel:'self',href:'three.json'}],geometry:null}
+        links:[],geometry:null}
     ]},
   }
   // One Item belongs to two Collections. Count it once and offer both passages.
-  docs['/south/items.geojson'].features.push({...docs['/north/items.geojson'].features[0],
+  docs['/collections/south/items'].features.push({...docs['/collections/north/items'].features[0],
     assets:{},links:[{rel:'self',href:'/north/one.json'}]})
   await page.route('https://example.org/**',route=>{
-    const path=new URL(route.request().url()).pathname
+    const url=new URL(route.request().url()),path=url.pathname+url.search
     requests.push(path)
     const doc=docs[path]
     const headers={'access-control-allow-origin':'*'}
@@ -159,14 +163,14 @@ try{
   // The overview's picker shows All.
   assert.equal(await page.locator('.collection-picker strong').innerText(),'All')
   assert.equal(await pickerSelect.locator('option:checked').innerText(),'All')
-  assert.deepEqual(requests.sort(),['/catalog.json','/collections.json','/north/items.geojson','/south/items.geojson'])
+  assert.deepEqual(requests.sort(),['/catalog.json','/collections','/collections/north/items',
+    '/collections/north/items?page=2','/collections/south/items'])
   assert.equal(await page.locator('.item-pins button').count(),3)
   await page.locator('.item-pins button').first().click()
   assert.equal(await page.locator('.item-list strong').first().innerText(),'2 items')
   assert.equal(await page.locator('.item-list section button').count(),3)
   await page.keyboard.press('Escape')
   assert.equal(await page.locator('.collection-bar').count(),2)
-  assert.equal(await page.locator('#collections,.collection-events').count(),0)
   const sort=page.getByLabel('Sort timeline by')
   const topTitle=()=>page.locator('.collection-bar span').first().innerText()
   assert.deepEqual(await sort.locator('option').evaluateAll(options=>options.map(o=>o.value)),
@@ -177,7 +181,7 @@ try{
     assert.equal(await topTitle(),expected)
     if(key==='-end')assert.match(await page.locator('.collection-bar small').first().innerText(),/Present/i)
   }
-  assert.equal(requests.length,4)
+  assert.equal(requests.length,5)
   await waitForMarkers(1)
   assert.deepEqual(await page.locator('.collection-bar').evaluateAll(bars=>
     bars.map(bar=>bar.style.getPropertyValue('--tape'))),['#3465ab','#fa8702'])
@@ -227,12 +231,12 @@ try{
   assert.equal(path(),'/collections/north/items/one')
   assert.equal(await page.locator('.collection-picker').evaluate(el=>el.style.getPropertyValue('--collection-color')),'#3465ab')
   await checkCollectionNav()
-  assert.equal(requests.filter(p=>p==='/north/items.geojson').length,1)
+  assert.equal(requests.filter(p=>p==='/collections/north/items').length,1)
   assert(!requests.includes('/north/one.json'))
   assert.equal(await page.locator('article a').first().getAttribute('href'),'https://example.org/source.html')
   // A reference link resolves even though its definition ends the file, after other passages.
   assert.equal(await page.locator('article a[href="https://example.org/notes.html"]').count(),1)
-  assert.equal(await page.locator('article script,.item-details,#preview-controls').count(),0)
+  assert.equal(await page.locator('article script').count(),0)
   assert.equal(await page.locator('[data-passage]').count(),2)
   // A photo the description does not show goes above it, and a heading leaves the marker the date.
   assert.match(await page.locator('[data-passage="one"] + figure img').getAttribute('src'),/\/north\/cover\.png$/)
@@ -269,7 +273,6 @@ try{
   assert.equal(await pickerSelect.locator('option:checked').innerText(),'Northbound')
   assert.equal(await activeControl().getAttribute('id'),'gallery-tab')
   assert.equal(await page.locator('#viewer-tab').innerText(),'Collection')
-  assert.equal(await page.locator('#gallery h2, #count').count(),0)
   assert.equal(await page.locator('#photos .print').count(),1)
   // The tile shows the Item's thumbnail. View shows the full asset. The tile gets its src
   // from an IntersectionObserver callback, so wait for it.
@@ -325,7 +328,6 @@ try{
   const waitForCenter=lng=>page.waitForFunction(expected=>
     !window.viewer.map.isMoving()&&Math.abs(window.viewer.map.getCenter().lng-expected)<0.001,lng)
   const fullHeight=await mapHeight()
-  assert.equal(await page.locator('#pin-map').count(),0)
   for(let pass=0;pass<2;pass++){
     if(pass)await page.evaluate(()=>scrollTo(0,0))
     await page.locator('[data-passage][aria-current]').waitFor({state:'detached'})
@@ -373,26 +375,11 @@ try{
   assert.equal(await page.locator('.collection-picker select').inputValue(),here.pathname.replace(/\/items\/[^/]+$/,'')+here.search)
   await checkCollectionNav()
   assert.equal(new URL(page.url()).searchParams.get('sortby'),'start')
-  docs['/collections.json'].links=[{rel:'http://www.opengis.net/def/rel/ogc/1.0/sortables',href:'sortables.json'}]
-  docs['/sortables.json']={type:'object',properties:{'custom.year':{title:'Model year',type:'integer'}}}
-  await page.goto(base+'catalog.json&sortby=custom.year')
-  await sort.waitFor()
-  assert.equal(await topTitle(),'Northbound')
-  assert.equal(await sort.locator('option:checked').innerText(),'Catalog order')
-  assert.equal(await sort.locator('option[value="custom.year"]').count(),0)
   await page.goto(at('collections/north/items/stop','catalog.json'))
   await page.waitForSelector('[data-passage="stop"][aria-current]')
-  // Upgrade query links from earlier versions to paths in place.
-  for(const query of ['&story=north&moment=stop','&collection=north&item=stop']){
-    await page.goto(base+'catalog.json'+query)
-    await page.waitForSelector('[data-passage="stop"][aria-current]')
-    assert.equal(path(),'/collections/north/items/stop')
-    const upgraded=new URL(page.url()).searchParams
-    assert(!['story','event','moment','collection','item'].some(key=>upgraded.has(key)))
-  }
   // Include non-cover images and show both destinations for shared assets.
-  const shared=docs['/south/items.geojson'].features.at(-1)
-  shared.assets={cover:{href:'../north/cover.png'},extra:{href:'extra.png'}}
+  const shared=docs['/collections/south/items'].features.at(-1)
+  shared.assets={cover:{href:'../../north/cover.png'},extra:{href:'../../south/extra.png'}}
   await page.goto(at('assets','catalog.json'))
   await page.waitForSelector('#photos .print')
   const mapRequests=()=>page.evaluate(()=>performance.getEntriesByType('resource')
@@ -493,15 +480,15 @@ try{
   await waitForMarkers(1)
   await waitForCenter(11.2)
   // A photo the description shows inline appears there only.
-  const firstDay=docs['/north/items.geojson'].features[0].properties
+  const firstDay=docs['/collections/north/items'].features[0].properties
   firstDay.description+='\n\n![The cover](cover.png)'
   await page.goto(at('collections/north','catalog.json'))
   await page.waitForSelector('article [data-passage]')
   assert.equal(await page.locator('article img[src$="/north/cover.png"]').count(),1)
   assert.equal(await page.locator('article figure img[src$="/north/cover.png"]').count(),0)
   assert.equal(await page.locator('[data-passage="one"] + div img').getAttribute('alt'),'The cover')
-  docs['/catalog.json'].links=[{rel:'data',href:'collections.json'}]
-  docs['/collections.json'].collections=Array.from({length:50},(_,i)=>collectionDoc('s'+i,'Story '+i))
+  docs['/catalog.json'].links=[{rel:'data',href:'collections'}]
+  docs['/collections'].collections=Array.from({length:50},(_,i)=>collectionDoc('s'+i,'Story '+i))
   await page.goto(base+'catalog.json')
   await page.waitForSelector('.collection-bar')
   assert.equal(await page.locator('.collection-bar').count(),50)
@@ -521,7 +508,7 @@ try{
     const gap=size.height-rows.y-rows.height
     assert(gap>=0 && gap<=16,`Unexpected timeline bottom gap: ${gap}px`)
   }
-  docs['/collections.json'].collections.push(first)
+  docs['/collections'].collections.push(first)
   await page.reload()
   await page.getByText(/exceeds the limit of 50 collections/).waitFor()
   assert.deepEqual(errors,[])

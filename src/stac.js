@@ -15,7 +15,7 @@ async function fetchOK(url){
   return response
 }
 
-export async function read(url,json=true){
+async function read(url,json=true){
   const response=await fetchOK(url)
   return json?response.json():response.text()
 }
@@ -31,14 +31,16 @@ function kind(asset){
   const type=asset.type?.split(';')[0].trim().toLowerCase()
   const path=new URL(asset.href).pathname.toLowerCase()
   if(/^image\/(jpeg|jpg|png|webp|gif|avif|svg\+xml|bmp)$/.test(type)||
-    /\.(jpg|jpeg|webp|png|gif|avif|svg|bmp)$/.test(path))return 'image'
-  if(type==='application/gpx+xml'||path.endsWith('.gpx'))return 'gpx'
+    !type&&/\.(jpg|jpeg|webp|png|gif|avif|svg|bmp)$/.test(path))return 'image'
+  if(type==='application/gpx+xml'||!type&&path.endsWith('.gpx'))return 'gpx'
+  if(type==='application/geo+json'||!type&&path.endsWith('.geojson'))return 'geojson'
 }
 
-// GPX tracks and GeoJSON assets with a track or route role draw a line on the map.
-export const isRoute=asset=>asset.kind==='gpx'||asset.roles?.some(r=>r==='track'||r==='route')
+// GPX and GeoJSON assets draw on the map, identified by their media type or file extension.
+export const isRoute=asset=>asset.kind==='gpx'||asset.kind==='geojson'
 
-// Bundled records resolve links relative to the bundle, including their self links.
+// Records in an ItemCollection or a collections list resolve links relative to the page
+// that holds them. A record without a self link is keyed by its page and id.
 function record(doc,base){
   function absolute(ref){
     try{return {...ref,href:resolveHref(ref.href,base)}}catch{return null}
@@ -56,22 +58,48 @@ async function documentAt(url){
   return record(await response.json(),response.url||url)
 }
 
+const isJSON=link=>!link.type||/^application\/(geo\+)?json\b/.test(link.type)
+// Follow rel="next" pages of an ItemCollection or collections list, up to a limit.
+const maxPages=100
+
+// A Collection's rel="items" link (an ItemCollection, as in STAC API and OGC API Features)
+// and a Catalog's rel="data" link (a collections list, as in STAC API) carry many records in
+// one response. rel="item" and rel="child" links name records individually.
+async function bundled(link,items,warnings,requests){
+  const records=new Map()
+  const pages=new Set()
+  let href=link.href
+  while(href&&!pages.has(href)){
+    pages.add(href)
+    if(pages.size>maxPages){
+      warnings.push(href)
+      break
+    }
+    if(!requests.has(href))requests.set(href,read(href))
+    let data
+    try{data=await requests.get(href)}catch{
+      // Keep the pages already read. Individual links still load what is missing.
+      warnings.push(href)
+      break
+    }
+    const list=items?data?.features:data?.collections
+    if(!Array.isArray(list))break
+    for(const doc of list){
+      if(doc?.type!==(items?'Feature':'Collection'))continue
+      const row=record(doc,href)
+      if(row.url===href)row.url=href+'#'+encodeURIComponent(doc.id)
+      if(!records.has(row.url))records.set(row.url,row)
+    }
+    const next=(data.links||[]).find(l=>l.rel==='next'&&(!l.method||l.method==='GET'))
+    try{href=next&&resolveHref(next.href,href)}catch{href=null}
+  }
+  return records
+}
+
 async function* children(parent,items,warnings,requests=new Map()){
   const links=parent.links.filter(l=>l.rel===(items?'item':'child'))
-  const bundle=parent.links.find(l=>l.rel===(items?'items':'data')&&
-    new URL(l.href).pathname.endsWith(items?'/items.geojson':'/collections.json'))
-  const records=new Map()
-  if(bundle){
-    try{
-      if(!requests.has(bundle.href))requests.set(bundle.href,read(bundle.href))
-      const data=await requests.get(bundle.href)
-      for(const doc of (items?data.features:data.collections)){
-        if(doc.type!==(items?'Feature':'Collection'))continue
-        const row=record(doc,bundle.href)
-        if(row.url!==bundle.href)records.set(row.url,row)
-      }
-    }catch{warnings.push(bundle.href)}
-  }
+  const bundle=parent.links.find(l=>l.rel===(items?'items':'data')&&isJSON(l))
+  const records=bundle?await bundled(bundle,items,warnings,requests):new Map()
   const urls=[...new Set([...links.map(l=>l.href),...records.keys()])]
   async function fetchRow(url){
     if(records.has(url))return records.get(url)
@@ -89,19 +117,20 @@ async function* children(parent,items,warnings,requests=new Map()){
   }
 }
 
-export class CollectionLimitError extends Error {
-  constructor(){super('This catalog exceeds the limit of 50 collections. Open a smaller catalog.')}
-}
-
+// An optional display color from the Collection document: a top-level "color", or one
+// unambiguous metadata color such as "display:color" or {"category":{"color":…}}.
 function collectionColor(doc){
   if(isHexColor(doc.color))return doc.color
-  // Accept one unambiguous metadata color without assuming a domain schema.
   const colors=new Set()
   for(const [key,value] of Object.entries(doc)){
     const color=key.endsWith(':color')?value:value?.color
     if(isHexColor(color))colors.add(color.toLowerCase())
   }
   if(colors.size===1)return colors.values().next().value
+}
+
+export class CollectionLimitError extends Error {
+  constructor(){super('This catalog exceeds the limit of 50 collections. Open a smaller catalog.')}
 }
 
 // Thumbnail assets (role or key "thumbnail") are not photos of their own. Each one serves
@@ -205,13 +234,20 @@ export async function loadCatalog(entry){
   return {root:root.doc,collections,items,warnings,loadItems,loadAllItems}
 }
 
-function validRoute(data){
-  const line=points=>Array.isArray(points)&&points.length>=2&&points.every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[1])<=90)
+const position=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[1])<=90
+const positions=(list,depth)=>Array.isArray(list)&&list.length>0&&
+  list.every(p=>depth?positions(p,depth-1):position(p))
+
+// Accept any GeoJSON geometry, Feature or FeatureCollection with drawable coordinates.
+function validGeoJSON(data){
   switch(data?.type){
-  case 'FeatureCollection':return Array.isArray(data.features)&&data.features.length&&data.features.every(validRoute)
-  case 'Feature':return validRoute(data.geometry)
-  case 'LineString':return line(data.coordinates)
-  case 'MultiLineString':return data.coordinates.length&&data.coordinates.every(line)
+  case 'FeatureCollection':return Array.isArray(data.features)&&data.features.length>0&&data.features.every(validGeoJSON)
+  case 'Feature':return validGeoJSON(data.geometry)
+  case 'GeometryCollection':return Array.isArray(data.geometries)&&data.geometries.length>0&&data.geometries.every(validGeoJSON)
+  case 'Point':return position(data.coordinates)
+  case 'MultiPoint':case 'LineString':return positions(data.coordinates,0)
+  case 'MultiLineString':case 'Polygon':return positions(data.coordinates,1)
+  case 'MultiPolygon':return positions(data.coordinates,2)
   default:return false
   }
 }
@@ -219,8 +255,8 @@ function validRoute(data){
 export async function loadRoute({asset,url}){
   const xml=asset.kind==='gpx'
   const body=await read(url,!xml)
-  // The GPX converter loads only for GPX routes.
+  // The GPX converter loads only for GPX assets.
   const data=xml?(await import('@tmcw/togeojson')).gpx(new DOMParser().parseFromString(body,'application/xml')):body
-  if(!validRoute(data))throw Error('Invalid route')
+  if(!validGeoJSON(data))throw Error('Invalid GeoJSON')
   return data
 }

@@ -137,8 +137,8 @@ function passageTimeline(host,collection,jump){
     }
     covered=[]
     ruler.replaceChildren(...labels.map(label=>label.tick),selectedLabel)
-    labelSelected()
-    reveal()
+    cancelAnimationFrame(frame)
+    paint()
   }
   // Labels are in order and never overlap, so the ones the selected date covers are adjacent.
   // Uses the widths measured by resize, so selecting a passage reads no layout.
@@ -161,22 +161,32 @@ function passageTimeline(host,collection,jump){
       covered.push(labels[i])
     }
   }
+  // The reader selects passages while it scrolls. Moving the cursor and labels needs layout,
+  // so do it once per frame, reading positions before writing, instead of in the scroll handler.
+  let frame=0
+  function paint(){
+    frame=0
+    reveal()
+    range.value=current
+    display(dates[current],pins[current].title,position(current)*100+'%')
+    labelSelected()
+  }
   function selectPassage(feature){
     const index=indices.get(feature)
     if(index===current)return
     pins[current]?.removeAttribute('aria-current')
     current=index
-    range.value=index
-    display(dates[index],pins[index].title,position(index)*100+'%')
     pins[index].setAttribute('aria-current','true')
-    labelSelected()
-    reveal()
+    frame||=requestAnimationFrame(paint)
   }
   range.oninput=()=>selectPassage(passages[+range.value])
   range.onchange=()=>jump(passages[current].id)
-  const disconnect=watchWidth(viewport,resize)
   selectPassage(passages[0])
-  return {selectPassage,disconnect}
+  const stop=watchWidth(viewport,resize)
+  return {selectPassage,disconnect(){
+    cancelAnimationFrame(frame)
+    stop()
+  }}
 }
 
 // Draw the timeline for one Collection's passages, or for every Collection and Item.

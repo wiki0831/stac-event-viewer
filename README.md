@@ -47,7 +47,7 @@ Views are paths that follow the STAC API layout:
 | `/collections/{collection-id}/items/{item-id}` | An Item in that Collection |
 | `/collections/{collection-id}/assets` | That Collection's assets |
 
-Clicking a MultiPoint marker adds a zero-based coordinate index such as `?point=1` for the second point. The viewer centers on that coordinate. `?catalog=`, `?sortby=` and `?photo=` stay in the query. Query links from earlier versions (`?collection=`, `?story=`, `?event=`, `?moment=`, `?view=Asset`) are rewritten to paths when opened.
+Clicking a MultiPoint marker adds a zero-based coordinate index such as `?point=1` for the second point. The viewer centers on that coordinate. `?catalog=`, `?sortby=` and `?photo=` stay in the query.
 
 ## Sort Collections
 
@@ -57,17 +57,17 @@ Use `&sortby=-start` for newest first, `&sortby=end` for earliest end, or `&sort
 
 ## Catalog layout
 
-Open a static Catalog or Collection. The viewer follows `child` links to nested Catalogs and Collections and `item` links to individual Items. It loads all Items for the overview and supports up to 50 Collections. Items with the same canonical URL appear once in the overview.
+Open any STAC Catalog or Collection. The viewer reads only fields defined by the STAC specification and needs no extensions or custom fields. It follows `child` links to nested Catalogs and Collections and `item` links to individual Items. It loads all Items for the overview and supports up to 50 Collections. Items with the same canonical URL appear once in the overview.
 
-To set a display color, add an optional top-level field such as `"color": "#3465ab"` to the Collection. This viewer convention takes precedence over namespaced fields like `display:color` and nested metadata like `"category": {"color": "#3465ab"}`. The viewer accepts six-digit hex colors. If no valid color is available or metadata colors disagree, it picks a stable palette color from the Collection ID.
+A Collection can set its display color with an optional top-level field such as `"color": "#3465ab"`. This takes precedence over namespaced fields like `display:color` and nested metadata like `"category": {"color": "#3465ab"}`. The viewer accepts six-digit hex colors. If no valid color is available or metadata colors disagree, it picks a stable palette color from the Collection ID.
 
-A Catalog can link to `collections.json` with `rel="data"`. A Collection can link to `items.geojson` with `rel="items"`. Bundled records use a `self` link, and their relative URLs resolve against the bundle. Individual Collection and Item documents are the fallback.
+A Collection's `rel="items"` link to an ItemCollection and a Catalog's `rel="data"` link to a collections list, as served by a STAC API, load many records in one request. The viewer follows their `rel="next"` pages, up to 100. Records resolve relative URLs against the page that holds them, and their `self` links match them to `item` and `child` links. Individual Collection and Item documents are the fallback.
 
 ## Reader text
 
-A Collection's page reads as its `description`, followed by each of its Items in the order of its `item` links. Each Item shows its title and date, its `description`, its images (under the description's opening heading when it has one), and a button for each route. Descriptions are Markdown, as in STAC. The viewer sanitizes them and resolves relative links against the Collection or Item.
+A Collection's page reads as its `description`, followed by each of its Items in the order of its `item` links, then of its ItemCollection. Each Item shows its title and date, its `description`, its images (under the description's opening heading when it has one), and a button for each GPX or GeoJSON asset. Descriptions are Markdown, as in STAC. The viewer sanitizes them and resolves relative links against the Collection or Item.
 
-Route assets are GPX tracks and GeoJSON assets with a `track` or `route` role. They load when reached or selected. No data conversion or backend is required.
+Assets of type `application/gpx+xml` or `application/geo+json` (or, without a type, ending in `.gpx` or `.geojson`) draw on the map. They load when reached or selected. Images are recognized the same way, by media type or file extension. No data conversion or backend is required.
 
 ## Build and test
 
@@ -78,4 +78,4 @@ Deploy the contents of `dist/` to a static host. Every view path must serve the 
 - **GitHub Pages**: works as built, because the build copies `index.html` to `404.html`, which Pages serves for unknown paths. For a project site at `https://<user>.github.io/<repo>/`, build with `BASE_PATH=/<repo>/ npm run build`.
 - **Other hosts**: rewrite all paths to `index.html`. Set `BASE_PATH` if the site is not at the domain root.
 
-Run `node scripts/performance.js` for a local Chrome benchmark of the timeline and reader. It measures 500 items and 100 scroll steps at desktop and phone widths without loading map tiles or external data. Compare repeated runs on the same machine.
+Run `node scripts/performance.js` for a local Chrome benchmark of the timeline and reader. It measures 500 items and 100 scroll steps at desktop and phone widths without loading map tiles or external data, and fails if selecting passages while scrolling forces layout. Compare repeated runs on the same machine.

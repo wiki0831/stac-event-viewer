@@ -30,21 +30,28 @@ try{
       article.append(anchor)
     }
     const host=document.querySelector('#timeline')
-    window.bench=()=>{
+    const frame=()=>new Promise(requestAnimationFrame)
+    window.bench=async()=>{
       const start=performance.now()
       const dial=timeline(host,{collections:[],selected:{id:'demo',passages},jump:()=>{}})
       const reading=reader(article,new Map(passages.map(passage=>[passage.id,passage])),feature=>dial.selectPassage(feature),()=>{})
       document.body.getBoundingClientRect()
       const rendered=performance.now()
+      // Time the scroll handler's work, as the reader's scroll listener runs it.
       for(let i=1;i<=100;i++){
         scrollTo(0,i*100)
         reading.track()
       }
       const end=performance.now()
+      // Count the timeline's deferred work too: it runs in the next frame.
+      await frame()
+      document.body.getBoundingClientRect()
       const active=article.querySelector('[aria-current]').dataset.passage
+      const pin=host.querySelector('.item-pins [aria-current]')
+      const synced=host.querySelector('input').value===active&&pin===host.querySelectorAll('.item-pins button')[active]
       reading.disconnect()
       dial.disconnect()
-      return {renderMs:Math.round(rendered-start),scrollMs:Math.round(end-rendered),active}
+      return {renderMs:Math.round(rendered-start),scrollMs:Math.round(end-rendered),active,synced}
     }
   })
   const cdp=await page.context().newCDPSession(page)
@@ -55,10 +62,11 @@ try{
     const before=await layouts()
     const result=await page.evaluate(()=>window.bench())
     assert(Number(result.active)>0)
+    assert(result.synced,'The timeline should show the passage the reader selected')
     const count=await layouts()-before
     console.log({width,...result,layouts:count})
-    // Allow the 100 explicit scrolls, but catch layout work per timeline item.
-    assert(count<200,'Unexpected layout count for a 500-item timeline')
+    // Selecting a passage while scrolling must not force layout: the timeline lays out once per frame.
+    assert(count<20,'Unexpected layout count for a 500-item timeline')
   }
 }finally{
   await browser?.close()
