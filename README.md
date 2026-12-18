@@ -35,7 +35,8 @@ Anyone who can reach the dev server can access the entire proxied server. Use a 
 - The item list above the reader names every Item, since the timeline shows only dates. Dated Items without geometry still appear on the timeline. **Follow** moves the map as you read; moving the map yourself turns it off, and pressing it again returns to the passage you are reading.
 - **Previous** and **Next** follow the selected sort order. **Collections** returns to the Collection list.
 - The header picker is always shown. Choose a Collection to open it, or **All** for the overview. The **Collection** tab shows the map and timeline.
-- The **Asset** tab shows supported images across Collections, listing shared images once. Use the header picker to filter by Collection or select **All** to see the full gallery. The tab is disabled when there are no images. The viewer does not render GeoTIFF rasters.
+- The **Asset** tab shows supported images across Collections, listing shared images once. Use the header picker to filter by Collection or select **All** to see the full gallery. The tab is disabled when there are no images. GeoTIFFs do not appear in the Asset tab.
+- While you read an Item, the map draws its color GeoTIFF: an `image/tiff` asset with role or key `visual`. Cloud Optimized GeoTIFFs load only the parts in view, in any projection. Their host must allow cross-origin range requests. Projections other than WGS 84, Web Mercator and the UTM zones are looked up once at epsg.io. Analytic, elevation and mask rasters are not drawn.
 
 Views are paths that follow the STAC API layout:
 

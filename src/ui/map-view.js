@@ -1,5 +1,5 @@
 import {markerColors} from './colors.js'
-import {isRoute} from '../stac.js'
+import {isRoute,visualCOG} from '../stac.js'
 import {collectionLink} from './navigation.js'
 import {$,isPlainClick} from './dom.js'
 
@@ -94,6 +94,38 @@ export const loadLibrary=()=>library??=Promise.all([import('maplibre-gl'),import
   .then(([{default:lib}])=>lib)
   .catch(error=>{library=null;throw error})
 
+// deck.gl and the COG reader load with the first visual GeoTIFF, not with the map.
+// A COG reprojects on the GPU. EPSG codes proj4 does not ship, such as 2193, are fetched from epsg.io once.
+let imageryCode,overlay,imageryHref=null
+const imageryLibrary=()=>imageryCode??=Promise.all([import('@deck.gl/mapbox'),import('@developmentseed/deck.gl-geotiff')])
+  .catch(error=>{imageryCode=null;throw error})
+
+// Draw one COG under the outlines and markers, or clear the imagery when asset is missing.
+async function showImagery(asset){
+  const href=asset?.href??null
+  if(href===imageryHref)return
+  imageryHref=href
+  if(!href){
+    overlay?.setProps({layers:[]})
+    return
+  }
+  try{
+    const [{MapboxOverlay},{COGLayer}]=await imageryLibrary()
+    if(imageryHref!==href||!map)return
+    if(!overlay){
+      overlay=new MapboxOverlay({interleaved:true,layers:[],onError:error=>{
+        console.error(error)
+        status.textContent='Imagery unavailable'
+      }})
+      map.addControl(overlay)
+    }
+    overlay.setProps({layers:[new COGLayer({id:'imagery',source:href,beforeId:'track-area'})]})
+  }catch(error){
+    console.error(error)
+    if(imageryHref===href)status.textContent='Imagery unavailable'
+  }
+}
+
 // The muted OpenStreetMap base shared by the main map and the asset locator.
 const tileSource={
   type:'raster',tileSize:256,maxzoom:19,
@@ -118,7 +150,8 @@ async function init(){
     ...baseLayers(theme),
     {id:'track-area',type:'fill',source:'tracks',filter:['==','$type','Polygon'],paint:{'fill-color':routeColor,'fill-opacity':0.15}},
     {id:'line',type:'line',source:'tracks',filter:['!=','$type','Point'],paint:{'line-width':5,'line-color':routeColor}},
-    {id:'item-area',source:'items',type:'fill',filter:['==','$type','Polygon'],paint:{'fill-color':['get','color'],'fill-opacity':0.2}},
+    // Imagery Items are outlined only, so the fill doesn't tint the picture. The clear fill still takes clicks.
+    {id:'item-area',source:'items',type:'fill',filter:['==','$type','Polygon'],paint:{'fill-color':['get','color'],'fill-opacity':['case',['has','imagery'],0,0.2]}},
     {id:'item-line',source:'items',type:'line',filter:['!=','$type','Point'],paint:{'line-width':4,'line-color':['get','color']}},
     {id:'item-point',source:'items',type:'circle',filter:['==','$type','Point'],paint:{
       'circle-color':['get','color'],
@@ -198,6 +231,7 @@ function bounds(data){
 function mapFeatures(d){
   return locations(d).flatMap(location=>{
     const properties={...markerColors(d),ref:location.id}
+    if(visualCOG(d.items.find(item=>item.id===location.id)))properties.imagery=true
     const geometry=location.geometry
     if(geometry.type!=='MultiPoint')return [{type:'Feature',geometry,properties}]
     return geometry.coordinates.map((coordinates,point)=>({
@@ -242,6 +276,7 @@ function overview(){
     const geometry=item.geometry
     if(!geometry)continue
     const properties={...markerColors(item.collections[0]),ref:item.url}
+    if(visualCOG(item))properties.imagery=true
     const points=pointsOf(geometry)
     if(!points.length)features.push({type:'Feature',geometry,properties})
     for(const [index,coordinates] of points.entries()){
@@ -276,6 +311,7 @@ export const closePopup=()=>popup?.remove()
 // Switch to a collection, or to the overview when d is undefined. Starts loading the map.
 export function setCollection(d){
   generation++
+  showImagery(null)
   cancelAnimationFrame(pendingFit)
   collection=d
   deferredFit=null
@@ -328,8 +364,11 @@ export function focusPoint(id,coordinates){
 export function showPassage(passage,explicit){
   shown=passage
   if(!map?.getSource('items'))return
+  const imagery=visualCOG(collection?.items.find(item=>item.id===passage.id))
+  showImagery(imagery)
   if(pointFocus?.id!==passage.id)pointFocus=null
-  const filter=['==','ref',passage.id]
+  // Over imagery, an outline's corners would hide the picture, so only points are marked.
+  const filter=imagery?['all',['==','ref',passage.id],['==','$type','Point']]:['==','ref',passage.id]
   const index=passage.geometry?.type==='MultiPoint'?pointIndex(passage.geometry,pointFocus?.coordinates):-1
   map.setFilter('active-item',index>=0?['all',filter,['==','point',index]]:filter)
   // The timeline names the passage. The status line is for map messages only.
@@ -346,6 +385,7 @@ export function showWholeCollection(){
   pointFocus=null
   shown=null
   if(!map?.getSource('items'))return
+  showImagery(null)
   map.setFilter('active-item',['==','ref',''])
   if(!extent||!following())return
   draw(empty,false)

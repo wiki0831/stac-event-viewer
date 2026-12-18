@@ -239,7 +239,7 @@ try{
   await checkCollectionNav()
   assert.equal(requests.filter(p=>p==='/collections/north/items').length,1)
   assert(!requests.includes('/north/one.json'))
-  assert.equal(await page.locator('article a:not(.print-actions a)').first().getAttribute('href'),'https://example.org/source.html')
+  assert.equal(await page.locator('article a:not(.print-actions a,.item-link)').first().getAttribute('href'),'https://example.org/source.html')
   // A reference link resolves even though its definition ends the file, after other passages.
   assert.equal(await page.locator('article a[href="https://example.org/notes.html"]').count(),1)
   assert.equal(await page.locator('article script').count(),0)
@@ -531,7 +531,16 @@ try{
   assert(await page.locator('#map').isVisible())
   await page.waitForFunction(()=>window.viewer.map.getZoom()===8&&Math.abs(window.viewer.map.getCenter().lng-11)<1e-6)
   assert.equal(await page.locator('article strong').innerText(),'rainfall')
-  assert.equal(await page.locator('article a:not(.properties a)').getAttribute('href'),'https://example.org/rain/notes.html')
+  assert.equal(await page.locator('article a:not(.properties a,.item-link)').getAttribute('href'),'https://example.org/rain/notes.html')
+  // The Item's title links to the Item. A click jumps there, so the timeline and map follow.
+  const titleLink=page.locator('[data-passage="gauge"] .item-link')
+  assert.equal(await titleLink.textContent(),'Station A')
+  assert.equal(new URL(await titleLink.getAttribute('href'),base).pathname,'/collections/rain/items/gauge')
+  await page.evaluate(()=>scrollTo(0,0))
+  await page.waitForFunction(()=>!document.querySelector('[data-passage][aria-current]'))
+  await titleLink.click()
+  await page.waitForSelector('[data-passage="gauge"][aria-current]')
+  assert.equal(path(),'/collections/rain/items/gauge')
   // A data file the story cannot show is linked from the Item's Metadata.
   assert.equal(await page.locator('[data-passage="gauge"] + .properties a').getAttribute('href'),'https://example.org/rain/rain.tif')
   assert.match(await page.locator('article').innerText(),/Station A/i)

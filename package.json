@@ -11,7 +11,14 @@
     "check": "npm run build && npm test"
   },
   "dependencies": {
+    "@deck.gl/core": "^9.4.2",
+    "@deck.gl/geo-layers": "^9.4.2",
+    "@deck.gl/layers": "^9.4.2",
+    "@deck.gl/mapbox": "^9.4.2",
+    "@deck.gl/mesh-layers": "^9.4.2",
+    "@developmentseed/deck.gl-geotiff": "^0.10.0",
     "@fontsource/barlow-condensed": "^5.3.1",
+    "@luma.gl/core": "^9.4.3",
     "@tmcw/togeojson": "^7.1.4",
     "dompurify": "^3.5.1",
     "maplibre-gl": "^5.24.1",

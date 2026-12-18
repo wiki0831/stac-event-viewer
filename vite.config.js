@@ -35,7 +35,16 @@ export default defineConfig(({ command, mode }) => ({
   base: process.env.BASE_PATH || '/',
   publicDir: false,
   // maplibre-gl is about 1 MB but loads in its own chunk, after the page is interactive.
-  build: { chunkSizeWarningLimit: 1100 },
+  // The GeoTIFF decoder uses top-level await: Safari 15, Chrome and Edge 89, Firefox 89.
+  build: { chunkSizeWarningLimit: 1100, target: ['es2022', 'chrome89', 'edge89', 'firefox89', 'safari15'] },
+  // The dev server pre-bundles dependencies with its own target. Pre-bundling loses the
+  // GeoTIFF decoder's worker file, so those packages are served as they are.
+  optimizeDeps: {
+    esbuildOptions: { target: 'es2022' },
+    exclude: ['@developmentseed/geotiff'],
+  },
+  // The GeoTIFF decoder pool starts module workers, which split into chunks like the app.
+  worker: { format: 'es' },
   plugins: [
     {
       name: 'font-license',

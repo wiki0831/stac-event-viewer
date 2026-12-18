@@ -39,6 +39,11 @@ function kind(asset){
 // GPX and GeoJSON assets draw on the map, identified by their media type or file extension.
 export const isRoute=asset=>asset.kind==='gpx'||asset.kind==='geojson'
 
+// An Item's ready-to-view color GeoTIFF: an asset with role or key "visual". The map draws it
+// while the Item is read. Analytic, elevation and mask rasters need color scaling, so they are not drawn.
+const isTIFF=a=>a.type?/^image\/tiff\b/i.test(a.type):/\.tiff?$/i.test(new URL(a.href).pathname)
+export const visualCOG=item=>item?.assets.find(a=>isTIFF(a)&&(a.roles?.includes('visual')||a.key==='visual'))
+
 // Records in an ItemCollection or a collections list resolve links relative to the page
 // that holds them. A record without a self link is keyed by its page and id.
 function record(doc,base){

@@ -4,6 +4,8 @@ import {resolveHref,loadRoute,isRoute} from '../stac.js'
 import {passageDate} from '../dates.js'
 import {reader,atCollectionTitle} from './reader.js'
 import {actionBar} from './asset-actions.js'
+import {collectionLink} from './navigation.js'
+import {isPlainClick} from './dom.js'
 
 const sanitizeOptions={USE_PROFILES:{html:true},FORBID_TAGS:['style','form','input','button'],FORBID_ATTR:['style','id','class','srcset']}
 
@@ -234,11 +236,31 @@ export function renderCollection(d,host,map){
     const marker=passageMarker(passagesById.get(item.id))
     const {part,nodes}=section(item.description,item.url,imageAssets.get(item))
     // A description that opens with its own heading names the Item, so the marker needs only the date.
-    if(part?.firstElementChild?.matches('h2,h3'))marker.textContent=marker.dataset.date
+    // The Item's title, in the marker or that heading, links to the Item.
+    const heading=part?.firstElementChild?.matches('h2,h3')?part.firstElementChild:null
+    // A heading that holds a link of its own cannot hold another, so the date links instead.
+    if(heading?.querySelector('a'))marker.replaceChildren(itemLink(item.id,[marker.dataset.date]))
+    else if(heading){
+      marker.textContent=marker.dataset.date
+      heading.replaceChildren(itemLink(item.id,[...heading.childNodes]))
+    }else marker.replaceChildren(marker.dataset.date+' · ',itemLink(item.id,[item.title]))
     const routes=item.assets.filter(isRoute).map(asset=>routeFigure(asset,asset.title||item.title,focusRoute))
     const fields={...omit(item.properties,['title','description','datetime','start_datetime','end_datetime']),
       ...omit(item.doc,['type','stac_version','id','geometry','bbox','properties','links','assets','collection'])}
     article.append(marker,...propertyList(unrendered(fields,item.assets,item.links)),...nodes,...routes)
+  }
+  // A plain click jumps to the passage, so the timeline and map follow. Other clicks open the link.
+  function itemLink(id,contents){
+    const link=document.createElement('a')
+    link.className='item-link'
+    link.href=collectionLink(d,id)
+    link.append(...contents)
+    link.onclick=e=>{
+      if(!isPlainClick(e))return
+      e.preventDefault()
+      reading.jump(id)
+    }
+    return link
   }
   if(d.passages.length)article.prepend(itemIndex(article,passagesById,words,id=>reading.jump(id)))
   article.prepend(...metadata)
