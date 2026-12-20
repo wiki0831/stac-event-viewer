@@ -3,6 +3,7 @@ import {routeLink,currentRoute,updatePicker} from './navigation.js'
 import {$,isPlainClick} from './dom.js'
 import {actionBar} from './asset-actions.js'
 import {caption} from './viewer.js'
+import {icon} from './icons.js'
 
 export function setupGallery(collections,navigate,viewer){
   const gallery=$('#gallery'),main=$('main'),grid=$('#asset-grid')
@@ -23,6 +24,33 @@ export function setupGallery(collections,navigate,viewer){
     return [...images.values()]
   }
   history.scrollRestoration='manual'
+  // The size slider scales the tiles. The choice is remembered across visits.
+  const sizeControl=$('.asset-size'),size=sizeControl.querySelector('input')
+  sizeControl.insertAdjacentHTML('afterbegin',icon('image'))
+  sizeControl.insertAdjacentHTML('beforeend',icon('image'))
+  const store=value=>{try{return value?localStorage.setItem('asset-size',value):localStorage.getItem('asset-size')}catch{}}
+  // At the maximum each image fills the row.
+  function setScale(){
+    grid.style.setProperty('--scale',size.value)
+    grid.classList.toggle('full',size.value===size.max)
+  }
+  size.value=store()||size.value
+  setScale()
+  // While the slider moves, tiles keep the images they have. Otherwise each step unloads tiles
+  // that slide out of range and reloads them when they slide back. Release tidies up.
+  let sizing=false
+  size.oninput=()=>{
+    sizing=true
+    setScale()
+  }
+  size.onchange=()=>{
+    sizing=false
+    store(size.value)
+    for(const tile of grid.children){
+      nearby.unobserve(tile)
+      nearby.observe(tile)
+    }
+  }
   for(const tab of [collectionsTab,galleryTab]){
     tab.onclick=e=>{
       if(!isPlainClick(e))return
@@ -105,7 +133,7 @@ export function setupGallery(collections,navigate,viewer){
       const img=target.querySelector('img')
       if(!img)continue
       if(isIntersecting){if(!img.getAttribute('src'))img.src=img.dataset.src}
-      else img.removeAttribute('src')
+      else if(!sizing)img.removeAttribute('src')
     }
   },{rootMargin:'100% 0px'})
   function draw(){

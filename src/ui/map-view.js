@@ -52,11 +52,6 @@ function resize(){
 }
 new ResizeObserver(resize).observe(box)
 
-// Keep page scrolling over the pinned map. Trackpad pinches arrive as Ctrl+wheel.
-box.addEventListener('wheel',e=>{
-  if(collection && !e.ctrlKey)e.stopPropagation()
-},{capture:true,passive:true})
-
 // Follow is a toggle button. Moving the map by hand releases it.
 const setFollowing=on=>follow.setAttribute('aria-pressed',String(on))
 export const following=()=>follow.getAttribute('aria-pressed')==='true'

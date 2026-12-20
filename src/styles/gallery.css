@@ -1,7 +1,18 @@
 #gallery{padding-top:12px}
 #asset-grid{padding-bottom:64px}
-.strip{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;--height:clamp(170px,19vw,230px);--limit:410px}
-.print{--ratio:1;position:relative;container-type:inline-size;flex:var(--ratio) 1 calc(var(--height) * var(--ratio));min-width:0;max-width:min(100%,calc(var(--limit) * var(--ratio)));aspect-ratio:var(--ratio);background:var(--paper-shade)}
+/* The image size slider sits above the grid, between a small and a large picture. */
+.asset-size{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-bottom:10px;color:var(--muted)}
+.asset-size svg{flex:none;width:16px;height:16px}
+.asset-size svg:last-child{width:24px;height:24px}
+.asset-size input{width:160px;padding:0;border:0;accent-color:var(--ink);cursor:pointer}
+/* The size slider sets --scale on the grid. Only the tiles read it: the sizes are not inherited,
+   so a step restyles the tiles and not every element inside them. */
+@property --scale{syntax:'<number>';inherits:false;initial-value:1}
+@property --height{syntax:'<length>';inherits:false;initial-value:0px}
+@property --limit{syntax:'<length>';inherits:false;initial-value:0px}
+.strip{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
+.print{--scale:inherit;--height:calc(clamp(170px,19vw,230px) * var(--scale));--limit:calc(410px * var(--scale));--ratio:1;position:relative;container-type:inline-size;flex:var(--ratio) 1 calc(var(--height) * var(--ratio));min-width:0;max-width:min(100%,calc(var(--limit) * var(--ratio)));aspect-ratio:var(--ratio);background:var(--paper-shade)}
+.strip.full .print{flex-basis:100%;max-width:100%}
 .print>:first-child{display:block;position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;border-radius:0}
 .print img{display:block;width:100%;height:100%;object-fit:contain}
 .print img:not([src]){visibility:hidden}
@@ -25,6 +36,7 @@
 
 @media(max-width:740px){
  #gallery{width:94%}
- .strip{gap:4px;--height:32vw;--limit:71vw}
- .strip .print:only-child{--limit:90vw}
+ .strip{gap:4px}
+ .print{--height:calc(32vw * var(--scale));--limit:calc(71vw * var(--scale))}
+ .print:only-child{--limit:calc(90vw * var(--scale))}
 }
