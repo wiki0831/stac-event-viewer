@@ -6,6 +6,14 @@ import {passageDate,period,today} from '../dates.js'
 const month=(s,end=false)=>Number(s.slice(0,4))*12+(s.length>=7?Number(s.slice(5,7))-1:end?11:0)
 const monthFormat=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',year:'numeric'})
 const label=m=>monthFormat.format(Date.UTC(1970,m-1970*12,1))
+// Days since 1970, so the overview keeps each date's day. A partial date covers its whole month or year.
+const DAY=864e5
+function day(s,end=false){
+  const y=Number(s.slice(0,4)),m=s.length>=7?Number(s.slice(5,7))-1:0
+  if(s.length>=10)return Date.UTC(y,m,Number(s.slice(8,10)))/DAY
+  return end?Date.UTC(y,s.length>=7?m+1:12,1)/DAY-1:Date.UTC(y,m,1)/DAY
+}
+const dayFormat=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'})
 
 // Vertical divider drags change the rail height but not its scale. Returns a disconnect function.
 function watchWidth(element,draw){
@@ -229,7 +237,7 @@ export function timeline(host,{collections,selected,items,sorter,open,jump}){
     }
   }
   const spans=collections.filter(d=>d.start).map(d=>({
-    d,from:month(d.start),to:month(d.end===null?today():d.end||d.start,true)
+    d,from:day(d.start),to:day(d.end===null?today():d.end||d.start,true)
   }))
   const dated=items.filter(e=>Number.isFinite(Date.parse(e.start))).sort((a,b)=>a.start.localeCompare(b.start))
   if(!spans.length&&!dated.length){
@@ -241,33 +249,41 @@ export function timeline(host,{collections,selected,items,sorter,open,jump}){
     addUndated(host)
     return
   }
-  const first=Math.min(...spans.map(s=>s.from),dated.length?month(dated[0].start):Infinity)
-  const min=Math.floor(first/12)*12
-  const max=Math.floor(Math.max(...spans.map(s=>s.to),dated.length?month(dated.at(-1).start):-Infinity)/12)*12+11
+  const first=Math.min(...spans.map(s=>s.from),dated.length?day(dated[0].start):Infinity)
+  const last=Math.max(...spans.map(s=>s.to),dated.length?day(dated.at(-1).start):-Infinity)
+  // Fit up to a year of dates to whole months, so short events spread out. Longer spans use whole years.
+  const start=new Date(first*DAY),end=new Date(last*DAY)
+  const fy=start.getUTCFullYear(),fm=start.getUTCMonth(),ly=end.getUTCFullYear(),lm=end.getUTCMonth()
+  const fit=(ly*12+lm)-(fy*12+fm)<12
+  const min=Date.UTC(fy,fit?fm:0,1)/DAY
+  const max=Date.UTC(ly,fit?lm+1:12,1)/DAY-1
   const length=max-min+1
   const percent=n=>(n-min)*100/length+'%'
-  const {rail,range,ruler,band,display}=timelineFrame(host,{min,max,label:'Timeline month'})
+  const ticks=[]
+  for(let i=0;;i++){
+    const at=Date.UTC(fy,fit?fm+i:12*i,1)/DAY
+    if(at>max)break
+    const m=new Date(at*DAY).getUTCMonth()
+    ticks.push({at,text:fit?label(fy*12+fm+i).slice(0,i&&m?3:Infinity):String(fy+i)})
+  }
+  const {rail,range,ruler,band,display}=timelineFrame(host,{min,max,label:'Timeline day'})
   const bands=document.createElement('div')
   bands.className='bands collection-rows'
   band.after(bands)
   const drawPins=dated.length?datePins(band,dated,open):null
   if(!drawPins)band.remove()
   // Pin positions are fractions of the rail, so they do not change with its width.
-  const positions=new Map(dated.map(item=>{
-    const date=new Date(item.start)
-    const days=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate()
-    return [item,(month(item.start)-min+(date.getUTCDate()-.5)/days)/length]
-  }))
+  const positions=new Map(dated.map(item=>[item,(day(item.start)+.5-min)/length]))
   function scale(width){
     drawPins?.(item=>positions.get(item))
-    const ticks=length===12?12:length/12
-    const step=Math.max(1,Math.ceil(ticks*36/width))
-    rail.style.setProperty('--year',100/ticks+'%')
+    // Gridlines repeat evenly, so in months they are approximate. The labels sit on the exact day.
+    const step=Math.max(1,Math.ceil(ticks.length*(fit?64:36)/width))
+    rail.style.setProperty('--year',100/ticks.length+'%')
     ruler.replaceChildren()
-    for(let i=0;i<ticks;i+=step){
+    for(let i=0;i<ticks.length;i+=step){
       const tick=document.createElement('span')
-      tick.style.left=i*100/ticks+'%'
-      tick.textContent=length===12?label(min+i).slice(0,3):min/12+i
+      tick.style.left=percent(ticks[i].at)
+      tick.textContent=ticks[i].text
       ruler.append(tick)
     }
   }
@@ -304,7 +320,8 @@ export function timeline(host,{collections,selected,items,sorter,open,jump}){
   drawRows()
   function update(){
     const current=+range.value
-    const date=label(current)
+    const time=current*DAY
+    const date=fit?dayFormat.format(time):monthFormat.format(time)
     const titles=[date]
     spans.forEach(({from,to,d},i)=>{
       const active=from<=current&&to>=current

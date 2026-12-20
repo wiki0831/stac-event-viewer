@@ -9,7 +9,7 @@ import {timelineSort} from './ui/timeline-sort.js'
 import {timeline} from './ui/timeline.js'
 import {setupGallery} from './ui/gallery.js'
 import {setupViewer} from './ui/viewer.js'
-import {catalogURL,setupNavigation,currentCollection,currentRoute,collectionLink,routeLink,updateNavigation} from './ui/navigation.js'
+import {catalogURL,setupNavigation,currentCollection,currentRoute,collectionLink,routeLink,updateNavigation,query} from './ui/navigation.js'
 import * as mapView from './ui/map-view.js'
 
 // scripts/test.js imports the live map binding.
@@ -95,7 +95,7 @@ const mapCallbacks={
       if(asset.item)url.searchParams.set('item',asset.item.id)
       url.searchParams.set('asset',asset.key||asset.href)
     }
-    return url.pathname+url.search
+    return url.pathname+query(url.searchParams)
   },
   // The Asset view reads readAsset from history state and scrolls to that tile.
   showAsset(asset){

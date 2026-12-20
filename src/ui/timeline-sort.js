@@ -1,4 +1,5 @@
 import {today as currentDate} from '../dates.js'
+import {query} from './navigation.js'
 
 function dateValue(value){
   const time=Date.parse(value)
@@ -57,7 +58,7 @@ export function timelineSort(collections,updateLinks){
       const url=new URL(location.href)
       if(active)url.searchParams.set('sortby',active)
       else url.searchParams.delete('sortby')
-      history.replaceState(history.state,'',url)
+      history.replaceState(history.state,'',url.pathname+query(url.searchParams))
       updateLinks()
       onChange()
     }

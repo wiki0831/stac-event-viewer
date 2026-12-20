@@ -1,5 +1,5 @@
 import '../styles/gallery.css'
-import {routeLink,currentRoute,updatePicker} from './navigation.js'
+import {routeLink,currentRoute,updatePicker,query} from './navigation.js'
 import {$,isPlainClick} from './dom.js'
 import {actionBar} from './asset-actions.js'
 import {caption} from './viewer.js'
@@ -70,7 +70,7 @@ export function setupGallery(collections,navigate,viewer){
     if(collection&&!currentRoute().collection)params.set('collection',collection.id)
     if(item)params.set('item',item.id)
     if(p)params.set('asset',p.key||p.href)
-    history.replaceState(history.state,'',location.pathname+(params.size?'?'+params:''))
+    history.replaceState(history.state,'',location.pathname+query(params))
   }
   function linkedIndex(params){
     const name=params.get('asset'),item=params.get('item'),collection=params.get('collection')

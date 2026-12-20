@@ -36,6 +36,12 @@ export function currentRoute(){
   return route
 }
 
+// A query string, with ':' and '/' left readable so ?catalog=https://… stays legible.
+export function query(params){
+  const text=String(params).replace(/%3A/gi,':').replace(/%2F/gi,'/')
+  return text?'?'+text:''
+}
+
 const routeParams=['point','asset','item','collection']
 const idOf=value=>typeof value==='string'?value:value?.id
 
@@ -53,7 +59,7 @@ export function routeLink({collection,item,point,asset,assets=false}={}){
   for(const key of routeParams)params.delete(key)
   if(Number.isInteger(point))params.set('point',point)
   if(asset)params.set('asset',asset)
-  return pathFor(idOf(collection),idOf(item),assets)+(params.size?'?'+params:'')
+  return pathFor(idOf(collection),idOf(item),assets)+query(params)
 }
 
 // Link to a Collection, optionally at an Item or passage and one point of a MultiPoint geometry.
